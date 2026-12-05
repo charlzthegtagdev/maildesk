@@ -16,6 +16,7 @@ import {
   setCatchAllToWorker,
   TOKEN_REJECTED_MESSAGE,
 } from "../cloudflare";
+import { checkCloudflareRoutingMx } from "../dnsCheck";
 import { encryptSecret, hashPassword } from "../crypto";
 import { deleteSetting, getSetting, logActivity, putSetting } from "../db";
 import { decryptStoredSecret, getAppSecret } from "../secrets";
@@ -358,9 +359,81 @@ adminRoutes.post("/domains", async (c) => {
   }
 });
 
+/**
+ * Import a domain Maildesk does not manage: it may be registered elsewhere or
+ * live in another Cloudflare account. Only the public MX records matter, so we
+ * add the row and check DNS instead of calling the Cloudflare API.
+ */
+adminRoutes.post("/domains/import", async (c) => {
+  const body = await c.req.json<{ name?: string }>().catch(() => ({}) as { name?: string });
+  const name = String(body.name || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/\.$/, "");
+
+  if (!/^(?!-)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$/.test(name)) {
+    throw new HTTPException(400, { message: "Enter a domain name like example.com" });
+  }
+
+  const existing = await c.env.DB.prepare("SELECT id FROM domains WHERE name = ?")
+    .bind(name)
+    .first<{ id: string }>();
+  if (existing) throw new HTTPException(409, { message: `${name} is already added` });
+
+  let check: { ok: boolean; records: unknown[] } = { ok: false, records: [] };
+  let dnsError: string | null = null;
+  try {
+    check = await checkCloudflareRoutingMx(name);
+  } catch (error) {
+    dnsError = error instanceof Error ? error.message : "DNS lookup failed";
+  }
+
+  const id = crypto.randomUUID();
+  const now = nowIso();
+  await c.env.DB.prepare(
+    `INSERT INTO domains (id, name, zone_id, kind, parent_zone, status, routing_enabled, zone_status, cf_error, dns_records, created_at, updated_at)
+     VALUES (?, ?, NULL, 'apex', NULL, ?, ?, 'external', ?, ?, ?, ?)`,
+  )
+    .bind(
+      id,
+      name,
+      check.ok ? "active" : "connecting",
+      check.ok ? 1 : 0,
+      dnsError ?? (check.ok ? null : "No Cloudflare Email Routing MX records found yet"),
+      JSON.stringify(check.records),
+      now,
+      now,
+    )
+    .run();
+
+  const created = (await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(id).first<DomainRow>())!;
+  await logActivity(c.env.DB, "domain.imported", name, c.get("user").email);
+  return c.json({ domain: domainPayload(created) }, 201);
+});
+
 adminRoutes.post("/domains/:id/retry", async (c) => {
   const domain = await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(c.req.param("id")).first<DomainRow>();
   if (!domain) throw new HTTPException(404, { message: "Domain not found" });
+  if (!domain.zone_id) {
+    // Nothing to provision for an imported domain — re-check its DNS instead.
+    const check = await checkCloudflareRoutingMx(domain.name);
+    await c.env.DB.prepare(
+      "UPDATE domains SET routing_enabled = ?, status = ?, dns_records = ?, cf_error = NULL, updated_at = ? WHERE id = ?",
+    )
+      .bind(
+        check.ok ? 1 : 0,
+        check.ok ? "active" : "connecting",
+        JSON.stringify(check.records),
+        nowIso(),
+        domain.id,
+      )
+      .run();
+    const updated = (await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(domain.id).first<DomainRow>())!;
+    return c.json({ domain: domainPayload(updated) });
+  }
+
   const { token } = await resolveCfToken(c.env);
   if (!token) throw new HTTPException(400, { message: "Connect a Cloudflare API token first" });
   try {
@@ -380,9 +453,26 @@ adminRoutes.post("/domains/:id/retry", async (c) => {
 adminRoutes.post("/domains/:id/verify", async (c) => {
   const domain = await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(c.req.param("id")).first<DomainRow>();
   if (!domain) throw new HTTPException(404, { message: "Domain not found" });
+  // Imported domains have no zone in our Cloudflare account: DNS is the only source of truth.
+  if (!domain.zone_id) {
+    const check = await checkCloudflareRoutingMx(domain.name);
+    await c.env.DB.prepare(
+      "UPDATE domains SET routing_enabled = ?, status = ?, dns_records = ?, cf_error = NULL, updated_at = ? WHERE id = ?",
+    )
+      .bind(
+        check.ok ? 1 : 0,
+        check.ok ? "active" : "connecting",
+        JSON.stringify(check.records),
+        nowIso(),
+        domain.id,
+      )
+      .run();
+    const updated = (await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(domain.id).first<DomainRow>())!;
+    return c.json({ domain: domainPayload(updated) });
+  }
+
   const { token } = await resolveCfToken(c.env);
   if (!token) throw new HTTPException(400, { message: "Connect a Cloudflare API token first" });
-  if (!domain.zone_id) throw new HTTPException(400, { message: "No Cloudflare zone attached" });
 
   try {
     const dns =

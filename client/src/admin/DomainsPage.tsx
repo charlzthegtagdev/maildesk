@@ -16,6 +16,7 @@ export function DomainsPage() {
   const [zones, setZones] = useState<CfZone[] | null>(null);
   const [zoneId, setZoneId] = useState("");
   const [subdomain, setSubdomain] = useState("");
+  const [importName, setImportName] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState("");
@@ -99,6 +100,28 @@ export function DomainsPage() {
     } catch (problem) {
       setModalError(problem instanceof Error ? problem.message : "Cloudflare provisioning failed");
       await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importDomain() {
+    if (!importName.trim()) return;
+    setBusy(true);
+    setModalError("");
+    try {
+      const data = await apiPost<{ domain: Domain }>("/api/domains/import", { name: importName });
+      toast(
+        data.domain.routing_enabled
+          ? `${data.domain.name} verified — Email Routing is receiving mail`
+          : `${data.domain.name} added — point its MX records at Cloudflare Email Routing`,
+        "success",
+      );
+      setImportName("");
+      setAddOpen(false);
+      await load();
+    } catch (problem) {
+      setModalError(problem instanceof Error ? problem.message : "Could not import that domain");
     } finally {
       setBusy(false);
     }
@@ -415,6 +438,25 @@ export function DomainsPage() {
         }
       >
         <InlineError>{modalError}</InlineError>
+        <div className="import-domain">
+          <div>
+            <strong>Already on Cloudflare Email Routing?</strong>
+            <p className="muted" style={{ fontSize: 12, margin: "2px 0 0" }}>
+              Domain registered elsewhere, or in another Cloudflare account? Add it by name — Maildesk checks its MX
+              records instead of using the API.
+            </p>
+          </div>
+          <div className="import-domain-row">
+            <input
+              placeholder="example.com"
+              value={importName}
+              onChange={(event) => setImportName(event.target.value)}
+            />
+            <Button variant="secondary" loading={busy} disabled={!importName.trim()} onClick={() => void importDomain()}>
+              Import
+            </Button>
+          </div>
+        </div>
         <form
           onSubmit={(event) => {
             event.preventDefault();

@@ -1471,6 +1471,26 @@ textarea {
   color: #fff;
 }
 
+.import-domain {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.import-domain-row {
+  display: flex;
+  gap: 8px;
+}
+
+.import-domain-row input {
+  flex: 1;
+  min-width: 0;
+}
+
 .crop-stage {
   display: flex;
   justify-content: center;
