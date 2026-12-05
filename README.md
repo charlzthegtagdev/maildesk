@@ -105,6 +105,14 @@ build step: set the deploy command to `npx wrangler deploy` and leave the build 
 it to `npm run build`). The first build takes 1–3 minutes because it runs a fresh `npm ci`. `dist/` is
 gitignored, so a Git build without `build.command` uploads a Worker with no assets.
 
+Connect the repository that actually contains `worker/` and `client/`, and name the Cloudflare project
+`charlzsys`: Workers Builds deploys to the connected Worker's name, so a differently named project
+deploys a different Worker than the one `WORKER_NAME` (and therefore Email Routing) points at.
+
+Node and npm are pinned — `.nvmrc` sets Node, and `packageManager` in `package.json` pins the npm that
+wrote `package-lock.json`. The build image defaults to npm 10, which fails `npm ci` on a lockfile from a
+newer npm, so keep those two in step if you upgrade npm locally.
+
 Open `https://<worker>.<your-subdomain>.workers.dev` and complete the three onboarding steps:
 
 1. **Cloudflare API token** — verified against your zones and stored encrypted. The owner account cannot be created until this step succeeds.

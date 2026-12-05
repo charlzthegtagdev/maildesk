@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "npm@11.19.0",
   "description": "Unlimited mailboxes, domains and users on Cloudflare Workers. Inbound via Cloudflare Email Routing, outbound via your own SMTP provider.",
   "scripts": {
     "dev": "vite",
