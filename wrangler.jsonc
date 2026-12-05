@@ -1,0 +1,32 @@
+{
+  // Maildesk — unlimited mailboxes on Cloudflare Workers.
+  // After `wrangler d1 create maildesk` replace database_id with the real id.
+  "name": "maildesk",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "vars": {
+    "APP_NAME": "Maildesk",
+    // The name of THIS worker. Email Routing rules point here, so it must match `name` above.
+    "WORKER_NAME": "maildesk",
+  },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "maildesk",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "maildesk-mail",
+    },
+  ],
+}

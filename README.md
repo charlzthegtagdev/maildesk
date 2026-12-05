@@ -1,0 +1,269 @@
+# Maildesk
+
+A self-hosted email admin console and webmail that runs entirely on **your Cloudflare account**.
+
+- **Receiving:** Cloudflare Email Routing → this Worker (`email` handler) → D1 (metadata) + R2 (raw RFC822 + attachments)
+- **Sending:** the SMTP submission server **you** connect (Resend, Postmark, Mailgun, SendGrid, Fastmail, SES, Brevo, any standard SMTP)
+- **Admin console:** Google Workspace Admin–style — domains, users, mailboxes, aliases, sending providers, activity
+- **Webmail:** Gmail/Workspace–style inbox with folders, search, reader, star/archive/trash and compose
+
+There are **no user, domain or mailbox limits in the app**. You can create as many as your Cloudflare plan allows.
+
+---
+
+## How it works
+
+```
+inbound    sender ──MX(25)──▶ Cloudflare Email Routing ──▶ Worker.email()
+                                                            │
+                                              D1: messages, mailboxes
+                                              R2: .eml + attachments
+                                                            │
+outbound   Compose ──▶ Worker ──SMTP 465/587──▶ your provider ──▶ recipient
+```
+
+**Apex domains** use one catch-all rule pointing at the Worker, so adding a mailbox requires no DNS or API changes.
+**Subdomains** have no catch-all in Cloudflare, so Maildesk creates one literal routing rule per address.
+
+The app creates these records itself through the Cloudflare API:
+
+| Call | What it does |
+| --- | --- |
+| `POST /zones/{id}/email/routing/dns` | Enables Email Routing, adds and locks the MX + SPF records |
+| `PUT /zones/{id}/email/routing/rules/catch_all` | Routes every apex address to the Worker |
+| `POST /zones/{id}/dns_records` | Adds MX (`route1/2/3.mx.cloudflare.net`) + SPF TXT for a subdomain |
+| `POST /zones/{id}/email/routing/rules` | Per-address Worker rule (subdomains, aliases) |
+| `DELETE /zones/{id}/email/routing/rules/{rule}` | Cleans up when you delete a mailbox |
+
+---
+
+## Local development
+
+```bash
+npm install
+npm run build        # builds the SPA into dist/client
+npm run start        # wrangler dev on http://127.0.0.1:8787
+```
+
+Open the URL and create the owner account. `.dev.vars` contains a **development-only** `SECRET_KEY`; generate your own
+for production (`openssl rand -hex 32`).
+
+Local data lives in `.wrangler/state` (SQLite + R2 emulation). No Cloudflare account is needed to try the UI.
+
+### Try receiving without DNS
+
+After creating a domain row and a mailbox (see below), or on a deployed instance with a real domain:
+
+```bash
+curl -X POST http://127.0.0.1:8787/api/dev/inbound \
+  -H "Content-Type: application/json" \
+  -b cookies.txt \
+  -d '{"mailbox":"hello@example.com","from":"ada@example.net","fromName":"Ada","subject":"Hello","text":"First message"}'
+```
+
+You need a session cookie (`-b cookies.txt`), so sign in first. To get a domain row without a Cloudflare token in local
+dev, insert one directly into the local database:
+
+```bash
+npx wrangler d1 execute maildesk --local --command \
+  "INSERT INTO domains (id,name,kind,status,routing_enabled,created_at,updated_at) VALUES ('dom_local','example.com','apex','active',1,'2026-01-01','2026-01-01')"
+```
+
+Then create a mailbox in the admin console and call `/api/dev/inbound`.
+
+---
+
+## Deploy to your Cloudflare account
+
+```bash
+npx wrangler login
+
+# 1. Storage
+npx wrangler d1 create maildesk
+npx wrangler r2 bucket create maildesk-mail
+
+# 2. Put the d1 database_id from step 1 into wrangler.jsonc
+#    Also set "name" and "WORKER_NAME" to the same worker name.
+
+# 3. Encryption key for SMTP passwords + the API token
+npx wrangler secret put SECRET_KEY      # paste 32+ random chars
+
+# 4. Build + deploy
+npm run build
+npx wrangler deploy
+```
+
+Open `https://<worker>.<your-subdomain>.workers.dev`, create the owner account, then connect a domain.
+
+The database schema is created automatically on the first API request — there is no migration step.
+
+> Optional: mount the Worker on a custom hostname (Workers → Settings → Domains & Routes). Cookies are marked `Secure`
+> automatically on HTTPS.
+
+---
+
+## Create the Cloudflare API token
+
+The token lets Maildesk enable Email Routing and write the routing/DNS records. You only need it for domains you add.
+
+1. Cloudflare dashboard → **My Profile → API Tokens → Create Token**
+2. Choose **Create Custom Token**
+3. Name it e.g. `maildesk`
+4. **Permissions:**
+
+   | Scope | Resource | Level |
+   | --- | --- | --- |
+   | Zone | Zone | Read |
+   | Zone | DNS | Edit |
+   | Zone | Email Routing Rules | Edit |
+   | Zone | Zone Settings | Edit |
+
+5. **Zone Resources:** *Include → All zones* (or pick the specific zones)
+6. Create, copy the token, and paste it in **Admin console → Domains → API token** (or **Settings**)
+7. Maildesk verifies it by listing your zones, encrypts it with AES-GCM under `SECRET_KEY`, and stores it in D1
+
+The token is never returned to the browser — only a `••••abcd` hint.
+
+You can also set it as a Worker secret instead of storing it in the app:
+
+```bash
+npx wrangler secret put CF_API_TOKEN
+```
+
+The `CF_API_TOKEN` secret wins over a token saved in the dashboard.
+
+**Requirements for each domain:** it must be an **active zone in the Cloudflare account the token can see**. Email
+Routing is what answers on port 25 for that domain.
+
+---
+
+## Adding a domain or subdomain
+
+**Admin console → Domains → Connect domain** → pick a zone → optionally type a subdomain → Connect.
+
+- Apex (`example.com`): routing enabled, MX/SPF added, catch-all set to this Worker.
+- Subdomain (`mail.example.com`): MX/SPF added on the subdomain, then one literal Worker rule per mailbox/alias.
+
+Cloudflare's dashboard flow also has an **Email Routing → Settings → Subdomains** entry. Cloudflare's public API for
+Email Routing does not expose that subdomain-registration call, so if Cloudflare refuses to create a rule on a brand-new
+subdomain, add the subdomain once in the dashboard (it writes the same records Maildesk already created) and press
+**Retry** in Maildesk. Nothing else is needed.
+
+Deleting a domain in Maildesk removes its mailboxes, aliases and stored mail, but leaves Email Routing enabled in
+Cloudflare (turn it off in the dashboard if you are done with the domain).
+
+### Manual fallback (no API token)
+
+You can still use Maildesk without a token:
+
+1. In Cloudflare → Email Routing, enable routing for the domain and add the MX/SPF records.
+2. Add a catch-all rule with action **Send to a Worker → your Worker name**.
+3. Create a domain row in Maildesk with the same name (status can be set to active/disabled locally).
+
+Mailboxes will show `routing: pending`; inbound delivery still works on apex domains because of the catch-all.
+
+---
+
+## Sending through your SMTP provider
+
+**Admin console → Sending → Connect provider.** Presets fill in the host for common providers:
+
+| Provider | Host | Port | Username | Password |
+| --- | --- | --- | --- | --- |
+| Resend | `smtp.resend.com` | 465 | `resend` | API key |
+| Postmark | `smtp.postmarkapp.com` | 587 | Server API token | Server API token |
+| Mailgun | `smtp.mailgun.org` | 587 | SMTP user | SMTP password |
+| SendGrid | `smtp.sendgrid.net` | 587 | `apikey` | API key |
+| Fastmail | `smtp.fastmail.com` | 465 | your address | app password |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` | 465 | SMTP user | SMTP password |
+| Brevo | `smtp-relay.brevo.com` | 587 | SMTP user | SMTP key |
+
+Rules that matter:
+
+- **Port 25 is blocked** for outbound connections on Cloudflare Workers. Use `465` (implicit TLS) or `587` (STARTTLS).
+  Maildesk derives the TLS mode from the port and refuses port 25 when saving.
+- The **From address must be verified with your provider**, and the domain needs the provider's SPF/DKIM records for
+  good deliverability. Those records belong to the provider, not to Maildesk.
+- **Test login** performs the full handshake (EHLO → STARTTLS → AUTH) and stores the provider status.
+- SMTP submission uses the Workers TCP sockets API (`cloudflare:sockets`). If your plan or account blocks outbound TCP,
+  the test reports the failure explicitly; receiving is unaffected.
+- Passwords are encrypted with AES-GCM. Rotating `SECRET_KEY` makes stored provider passwords unreadable — re-enter
+  them (and the API token) after a rotation.
+
+---
+
+## Mailbox behaviour
+
+- **Apex domains:** one catch-all rule covers every address. You can point the catch-all at a specific mailbox in the
+  domain card, or turn it off so unknown addresses are rejected.
+- **Every mailbox** is an inbox with unlimited storage unless you set a quota (the quota is shown as usage, not
+  enforced by Cloudflare).
+- **Creating a user** on a connected domain creates their inbox in the same step (you can turn this off).
+- **Aliases** deliver to a real mailbox; on subdomains a Worker rule is created for the alias too.
+- Unknown recipients are rejected at SMTP time by the Worker (`message.setReject`), so senders get a bounce.
+
+---
+
+## Data and security
+
+- Passwords: PBKDF2-SHA256, 210k iterations, per-user salt.
+- Sessions: random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie; only its SHA-256 hash is stored in D1.
+- SMTP passwords and the Cloudflare token: AES-GCM at rest, key derived from `SECRET_KEY`.
+- Mutating API calls reject cross-origin `Origin` headers (CSRF guard).
+- R2 objects are private; attachments and raw `.eml` files are streamed through authenticated endpoints.
+- HTML email is rendered in a `sandbox=""` iframe (scripts and same-origin access blocked).
+
+**Single-org model:** this is one admin instance, not a multi-tenant SaaS. Admins/owners see all mailboxes; members can
+use webmail but cannot open the admin console. Per-user mailbox isolation and IMAP/POP access are not implemented.
+
+---
+
+## Scope
+
+Included: receiving via Email Routing, webmail, unlimited users/domains/mailboxes, subdomains, aliases, catch-all,
+SMTP sending, provider tests, activity log, Cloudflare provisioning.
+
+Not included: IMAP/POP/JMAP, calendar/contacts, outbound attachments, scheduled send, spam scoring beyond what Cloudflare
+does, multi-tenant isolation, custom-domain SSL automation.
+
+---
+
+## API map
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Liveness |
+| `GET` | `/api/auth/state` | Setup required + current user |
+| `POST` | `/api/auth/setup`, `/api/auth/login`, `/api/auth/logout` | Auth |
+| `GET` | `/api/overview` | Dashboard counters, 7-day volume, activity |
+| `GET` | `/api/cf/zones` | Zones the token can see |
+| `POST` | `/api/domains` | Add apex or subdomain (provisions Cloudflare) |
+| `POST` | `/api/domains/:id/verify` · `/retry` | Re-check DNS / retry provisioning |
+| `PATCH` | `/api/domains/:id` | Status or catch-all mailbox |
+| `GET/POST/PATCH/DELETE` | `/api/mailboxes` | Mailbox CRUD |
+| `GET/POST/DELETE` | `/api/aliases` | Alias CRUD |
+| `GET/POST/PATCH/DELETE` | `/api/users` | Users (creates an inbox) |
+| `GET/POST/PATCH/DELETE` | `/api/smtp` | Sending providers |
+| `POST` | `/api/smtp/:id/test` · `/default` | Test handshake / set default |
+| `GET` | `/api/messages` | Folder, mailbox and search filtering |
+| `GET/PATCH/DELETE` | `/api/messages/:id` | Reader, flags, delete |
+| `POST` | `/api/messages/bulk` | read · unread · star · trash · archive · delete |
+| `POST` | `/api/messages/send` | Send over SMTP and store in Sent |
+| `GET` | `/api/folders` | Counts + mailbox navigation |
+| `GET` | `/api/settings` · `PUT /api/settings/cf-token` | Instance settings, token |
+| `POST` | `/api/dev/inbound` | Store a simulated inbound message |
+
+---
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `Connect a Cloudflare API token first` | Token missing/removed; add it under Domains → API token |
+| Token rejected | Missing one of Zone Read, DNS Edit, Email Routing Rules Edit, Zone Settings Edit |
+| Domain `error` after adding | The message in the red box is Cloudflare's own error; fix permissions and press Retry |
+| Subdomain rules fail | Add the subdomain once in Email Routing → Settings → Subdomains, then Retry |
+| Mail not arriving | Domain status active, MX/SPF present, catch-all points at the Worker, recipient mailbox exists |
+| `SMTP test failed` | Wrong port/TLS pair (465 vs 587), wrong credentials, provider requires a verified From |
+| Sending works but lands in spam | Configure the provider's SPF/DKIM/DMARC for the sending domain |
+| `SECRET_KEY is not configured` | `npx wrangler secret put SECRET_KEY` (and `.dev.vars` locally) |
