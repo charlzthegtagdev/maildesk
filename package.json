@@ -9,7 +9,7 @@
     "build": "vite build",
     "start": "wrangler dev --port 8787",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "node scripts/check-deploy-config.mjs && wrangler deploy"
   },
   "dependencies": {
     "hono": "^4.6.14",

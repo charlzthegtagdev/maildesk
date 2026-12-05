@@ -1,9 +1,18 @@
 {
   // Maildesk — unlimited mailboxes on Cloudflare Workers.
-  // After `wrangler d1 create maildesk` replace database_id with the real id.
+  //
+  // Before the first deploy:
+  //   1. npx wrangler d1 create maildesk   → paste the id into database_id below
+  //   2. keep "name" and WORKER_NAME identical (Email Routing rules use WORKER_NAME)
+  //
+  // `build.command` runs the SPA build for both `wrangler deploy` and Cloudflare's
+  // Git builds, so `dist/client` always exists when the assets are uploaded.
   "name": "maildesk",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
+  "build": {
+    "command": "npm run build",
+  },
   "observability": { "enabled": true },
   "vars": {
     "APP_NAME": "Maildesk",

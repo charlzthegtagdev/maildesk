@@ -78,21 +78,32 @@ Then create a mailbox in the admin console and call `/api/dev/inbound`.
 ```bash
 npx wrangler login
 
-# 1. Storage
+# 1. Storage (skip if you already created these)
 npx wrangler d1 create maildesk
 npx wrangler r2 bucket create maildesk-mail
 
-# 2. Put the d1 database_id from step 1 into wrangler.jsonc
-#    Also set "name" and "WORKER_NAME" to the same worker name.
+# 2. Paste the database_id printed by step 1 into wrangler.jsonc
+#    (replacing 00000000-0000-0000-0000-000000000000).
+#    Keep "name" and "WORKER_NAME" identical — Email Routing rules point at WORKER_NAME.
 
 # 3. Optional: keep the encryption key outside the database
 #    Skip this — Maildesk generates an install key on first use.
 # npx wrangler secret put SECRET_KEY
 
-# 4. Build + deploy
-npm run build
-npx wrangler deploy
+# 4. Deploy (the SPA build runs automatically via `build.command`)
+npm run deploy
 ```
+
+`npm run deploy` checks the config first, then builds and uploads — a few seconds once you are logged
+in. If the Cloudflare dashboard shows a deploy stuck at **Queued**, that is a Git build waiting for a
+build slot, not a hung CLI deploy.
+
+### Deploying from GitHub (Workers Builds)
+
+The `build.command` in `wrangler.jsonc` builds `dist/client`, so a Git-connected Worker needs no extra
+build step: set the deploy command to `npx wrangler deploy` and leave the build command empty (or set
+it to `npm run build`). The first build takes 1–3 minutes because it runs a fresh `npm ci`. `dist/` is
+gitignored, so a Git build without `build.command` uploads a Worker with no assets.
 
 Open `https://<worker>.<your-subdomain>.workers.dev` and complete the three onboarding steps:
 
