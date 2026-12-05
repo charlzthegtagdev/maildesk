@@ -14,8 +14,9 @@ import {
   resolveCfToken,
   setCatchAllToWorker,
 } from "../cloudflare";
-import { decryptSecret, encryptSecret, hashPassword } from "../crypto";
+import { encryptSecret, hashPassword } from "../crypto";
 import { deleteSetting, getSetting, logActivity, putSetting } from "../db";
+import { decryptStoredSecret, getAppSecret } from "../secrets";
 import { securityForPort, testSmtp, validateSmtpPort } from "../smtp";
 import {
   clampString,
@@ -784,11 +785,6 @@ adminRoutes.get("/smtp", async (c) => {
 });
 
 adminRoutes.post("/smtp", async (c) => {
-  if (!c.env.SECRET_KEY) {
-    throw new HTTPException(400, {
-      message: "Set a SECRET_KEY worker secret first so SMTP passwords can be encrypted (wrangler secret put SECRET_KEY).",
-    });
-  }
   const body = await c.req.json<{
     name?: string;
     host?: string;
@@ -832,7 +828,7 @@ adminRoutes.post("/smtp", async (c) => {
       port,
       securityForPort(port),
       username,
-      await encryptSecret(password, c.env.SECRET_KEY),
+      await encryptSecret(password, await getAppSecret(c.env)),
       fromEmail,
       clampString(body.fromName, 120).trim() || null,
       domainRow?.id ?? null,
@@ -868,8 +864,7 @@ adminRoutes.patch("/smtp/:id", async (c) => {
 
   let passwordEnc = account.password_enc;
   if (body.password) {
-    if (!c.env.SECRET_KEY) throw new HTTPException(400, { message: "SECRET_KEY is not configured" });
-    passwordEnc = await encryptSecret(String(body.password), c.env.SECRET_KEY);
+    passwordEnc = await encryptSecret(String(body.password), await getAppSecret(c.env));
   }
 
   if (body.isDefault) await c.env.DB.prepare("UPDATE smtp_accounts SET is_default = 0").run();
@@ -901,10 +896,9 @@ adminRoutes.post("/smtp/:id/test", async (c) => {
   const id = c.req.param("id");
   const account = await c.env.DB.prepare("SELECT * FROM smtp_accounts WHERE id = ?").bind(id).first<SmtpRow>();
   if (!account) throw new HTTPException(404, { message: "SMTP account not found" });
-  if (!c.env.SECRET_KEY) throw new HTTPException(400, { message: "SECRET_KEY is not configured" });
 
   try {
-    const password = await decryptSecret(account.password_enc, c.env.SECRET_KEY);
+    const password = await decryptStoredSecret(c.env, account.password_enc);
     const result = await testSmtp({
       host: account.host,
       port: account.port,
@@ -951,7 +945,8 @@ adminRoutes.get("/settings", async (c) => {
   return c.json({
     appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Maildesk",
     workerName: await workerNameFor(c.env),
-    secretReady: Boolean(c.env.SECRET_KEY),
+    secretReady: true,
+    secretSource: c.env.SECRET_KEY?.trim() ? "env" : "generated",
     cf: {
       configured: Boolean(token),
       source,
@@ -962,7 +957,7 @@ adminRoutes.get("/settings", async (c) => {
       enabled: (await getSetting(c.env.DB, "auto_reply_enabled")) === "1",
       subject: (await getSetting(c.env.DB, "auto_reply_subject")) ?? "",
       message: (await getSetting(c.env.DB, "auto_reply_message")) ?? "",
-      sendingReady: Boolean(smtp?.n) && Boolean(c.env.SECRET_KEY),
+      sendingReady: Boolean(smtp?.n),
     },
   });
 });
@@ -1003,18 +998,13 @@ adminRoutes.put("/settings", async (c) => {
 });
 
 adminRoutes.put("/settings/cf-token", async (c) => {
-  if (!c.env.SECRET_KEY) {
-    throw new HTTPException(400, {
-      message: "Set a SECRET_KEY worker secret first so the API token can be encrypted at rest.",
-    });
-  }
   const body = await c.req.json<{ token?: string }>();
   const token = String(body.token ?? "").trim();
   if (!token) throw new HTTPException(400, { message: "Paste a Cloudflare API token" });
 
   try {
     const zones = await listZones(token);
-    await putSetting(c.env.DB, "cf_api_token", await encryptSecret(token, c.env.SECRET_KEY));
+    await putSetting(c.env.DB, "cf_api_token", await encryptSecret(token, await getAppSecret(c.env)));
     await logActivity(c.env.DB, "cf.token_saved", `Token stored (${zones.length} zones visible)`, c.get("user").email);
     return c.json({ ok: true, zones: zones.length });
   } catch (error) {

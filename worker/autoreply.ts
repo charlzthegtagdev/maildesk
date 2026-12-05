@@ -1,5 +1,5 @@
-import { decryptSecret } from "./crypto";
 import { getSetting, logActivity } from "./db";
+import { decryptStoredSecret } from "./secrets";
 import { sendMail } from "./smtp";
 import { escapeHtml, isEmail, nowIso } from "./utils";
 import type { DomainRow, Env, MailboxRow, SmtpRow } from "./types";
@@ -46,7 +46,6 @@ export async function maybeAutoReply(
 
     const message = (await getSetting(env.DB, "auto_reply_message") ?? "").trim();
     if (!message) return;
-    if (!env.SECRET_KEY) return;
 
     const account = await env.DB.prepare(
       "SELECT * FROM smtp_accounts ORDER BY is_default DESC, created_at LIMIT 1",
@@ -63,7 +62,7 @@ export async function maybeAutoReply(
     const fallback = incoming ? (/^re:/i.test(incoming) ? incoming : `Re: ${incoming}`) : "Auto-reply";
     const subject = configuredSubject || fallback;
 
-    const password = await decryptSecret(account.password_enc, env.SECRET_KEY);
+    const password = await decryptStoredSecret(env, account.password_enc);
     await sendMail(
       {
         host: account.host,

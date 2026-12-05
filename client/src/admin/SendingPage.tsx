@@ -292,7 +292,7 @@ export function SendingPage() {
       <Modal
         open={open}
         title={editing ? `Edit ${editing.name}` : "Connect a sending provider"}
-        description="Credentials are encrypted with AES-GCM using your SECRET_KEY before being written to D1."
+        description="Credentials are encrypted with AES-GCM using this install's key before being written to D1."
         onClose={() => setOpen(false)}
         wide
         footer={

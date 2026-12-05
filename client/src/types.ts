@@ -195,6 +195,7 @@ export interface Settings {
   appName: string;
   workerName: string;
   secretReady: boolean;
+  secretSource?: "env" | "generated";
   cf: {
     configured: boolean;
     source: "env" | "dashboard" | null;
@@ -214,6 +215,7 @@ export interface OnboardingState {
   tokenSource: "env" | "dashboard" | null;
   safeWordReady: boolean;
   secretReady: boolean;
+  secretSource?: "env" | "generated";
 }
 
 export interface CfZone {

@@ -85,8 +85,9 @@ npx wrangler r2 bucket create maildesk-mail
 # 2. Put the d1 database_id from step 1 into wrangler.jsonc
 #    Also set "name" and "WORKER_NAME" to the same worker name.
 
-# 3. Encryption key for SMTP passwords + the API token
-npx wrangler secret put SECRET_KEY      # paste 32+ random chars
+# 3. Optional: keep the encryption key outside the database
+#    Skip this — Maildesk generates an install key on first use.
+# npx wrangler secret put SECRET_KEY
 
 # 4. Build + deploy
 npm run build
@@ -126,7 +127,7 @@ The token lets Maildesk enable Email Routing and write the routing/DNS records. 
 
 5. **Zone Resources:** *Include → All zones* (or pick the specific zones)
 6. Create, copy the token, and paste it in **Admin console → Domains → API token** (or **Settings**)
-7. Maildesk verifies it by listing your zones, encrypts it with AES-GCM under `SECRET_KEY`, and stores it in D1
+7. Maildesk verifies it by listing your zones, encrypts it with AES-GCM (using `SECRET_KEY` if set, otherwise the install key it generated), and stores it in D1
 
 The token is never returned to the browser — only a `••••abcd` hint.
 
@@ -229,7 +230,10 @@ There is no email-based reset, because Maildesk can recover without a sending pr
 - Passwords: PBKDF2-SHA256, 100,000 iterations (the WebCrypto cap in Workers), per-user salt.
 - Recovery safe word: only a PBKDF2 hash of the normalized phrase is stored; it is never returned to the browser.
 - Sessions: random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie; only its SHA-256 hash is stored in D1.
-- SMTP passwords and the Cloudflare token: AES-GCM at rest, key derived from `SECRET_KEY`.
+- SMTP passwords and the Cloudflare token: AES-GCM at rest. The key comes from `SECRET_KEY` when set, otherwise
+  from a random install key generated on first use and stored in D1. Setting `SECRET_KEY` keeps the key material out
+  of the database; leaving it unset means anyone who can read the D1 contents can decrypt those secrets. Adding
+  `SECRET_KEY` later still reads secrets encrypted with the install key, so it is safe to set one after onboarding.
 - Mutating API calls reject cross-origin `Origin` headers (CSRF guard).
 - R2 objects are private; attachments and raw `.eml` files are streamed through authenticated endpoints.
 - HTML email is rendered in a `sandbox=""` iframe (scripts and same-origin access blocked).
@@ -290,6 +294,6 @@ does, multi-tenant isolation, custom-domain SSL automation.
 | Mail not arriving | Domain status active, MX/SPF present, catch-all points at the Worker, recipient mailbox exists |
 | `SMTP test failed` | Wrong port/TLS pair (465 vs 587), wrong credentials, provider requires a verified From |
 | Sending works but lands in spam | Configure the provider's SPF/DKIM/DMARC for the sending domain |
-| `SECRET_KEY is not configured` | `npx wrangler secret put SECRET_KEY` (and `.dev.vars` locally) |
+| Stored token/SMTP password stops working | The install key was lost (database reset) or `SECRET_KEY` was rotated; re-enter the token and provider passwords |
 | Reset password returns 401 | Safe word is case-insensitive but must match; 10 failures in 15 minutes returns 429 |
 | Auto-reply not sending | Needs a default SMTP account, a saved message, and a human sender; only one reply per sender per 24h |

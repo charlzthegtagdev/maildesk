@@ -628,7 +628,8 @@ function SettingsPage({ user }: { user: Me }) {
             <div className="panel-body">
               <p className="muted" style={{ fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>
                 Maildesk uses this token to enable Email Routing, create the MX/SPF records and point routing rules at your
-                Worker. It is encrypted with AES-GCM using <code className="code">SECRET_KEY</code> before it is stored in D1.
+                Worker. It is encrypted with AES-GCM using a key this install generates on first run (or{" "}
+                <code className="code">SECRET_KEY</code> if you set one) before it is stored in D1.
               </p>
               {settings.cf.configured ? (
                 <div className="stack" style={{ marginBottom: 16 }}>

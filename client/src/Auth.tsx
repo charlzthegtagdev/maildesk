@@ -316,15 +316,6 @@ export function SetupScreen({ appName, onDone }: { appName: string; onDone: (use
               account can be created, because receiving mail depends on it.
             </p>
             <InlineError>{error}</InlineError>
-            {progress && !progress.secretReady ? (
-              <div className="notice">
-                <Icon name="alert" size={18} />
-                <span>
-                  Set the <code>SECRET_KEY</code> Worker secret first so the token can be encrypted at rest:
-                  <code> wrangler secret put SECRET_KEY</code>
-                </span>
-              </div>
-            ) : null}
             {progress?.tokenReady ? (
               <>
                 <div className="notice">

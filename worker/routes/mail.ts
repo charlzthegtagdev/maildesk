@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requireAuth } from "../auth";
-import { decryptSecret } from "../crypto";
 import { logActivity } from "../db";
+import { decryptStoredSecret } from "../secrets";
 import { sendMail } from "../smtp";
 import {
   htmlToText,
@@ -316,12 +316,10 @@ mailRoutes.post("/messages/send", async (c) => {
       message: "Connect an SMTP sending provider first. Maildesk receives mail through Cloudflare and sends it through your provider.",
     });
   }
-  if (!c.env.SECRET_KEY) throw new HTTPException(400, { message: "SECRET_KEY is not configured" });
-
   const fromEmail = normalizeAddress(body.from) || account.from_email;
   if (!isEmail(fromEmail)) throw new HTTPException(400, { message: "That From address is not valid" });
 
-  const password = await decryptSecret(account.password_enc, c.env.SECRET_KEY);
+  const password = await decryptStoredSecret(c.env, account.password_enc);
   const html = typeof body.html === "string" && body.html.trim() ? body.html : null;
 
   let result;

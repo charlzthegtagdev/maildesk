@@ -4,6 +4,7 @@ import { createSession, currentUser, destroySession, requireAuth, setupRequired 
 import { CloudflareError, listZones, resolveCfToken } from "../cloudflare";
 import { encryptSecret, hashPassword, verifyPassword } from "../crypto";
 import { getSetting, getUserById, logActivity, publicUser, putSetting } from "../db";
+import { getAppSecret } from "../secrets";
 import { isEmail, normalizeAddress } from "../utils";
 import type { Env, UserRow } from "../types";
 
@@ -26,7 +27,8 @@ authRoutes.get("/state", async (c) => {
       tokenReady: Boolean(token),
       tokenSource: source,
       safeWordReady: Boolean(await getSetting(c.env.DB, "safe_word_hash")),
-      secretReady: Boolean(c.env.SECRET_KEY),
+      secretReady: true,
+      secretSource: c.env.SECRET_KEY?.trim() ? "env" : "generated",
     },
   });
 });
@@ -38,19 +40,13 @@ authRoutes.post("/onboarding/token", async (c) => {
   if (!(await setupRequired(c.env.DB))) {
     throw new HTTPException(400, { message: "This instance is already set up" });
   }
-  if (!c.env.SECRET_KEY) {
-    throw new HTTPException(400, {
-      message: "Add a SECRET_KEY Worker secret first so the API token can be encrypted at rest.",
-    });
-  }
-
   const body = await c.req.json<{ token?: string }>();
   const token = String(body.token ?? "").trim();
   if (!token) throw new HTTPException(400, { message: "Paste a Cloudflare API token" });
 
   try {
     const zones = await listZones(token);
-    await putSetting(c.env.DB, "cf_api_token", await encryptSecret(token, c.env.SECRET_KEY));
+    await putSetting(c.env.DB, "cf_api_token", await encryptSecret(token, await getAppSecret(c.env)));
     await logActivity(
       c.env.DB,
       "cf.token_saved",

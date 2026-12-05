@@ -1,5 +1,5 @@
-import { decryptSecret } from "./crypto";
 import { getSetting } from "./db";
+import { decryptStoredSecret } from "./secrets";
 import type { Env } from "./types";
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
@@ -243,9 +243,8 @@ export async function resolveCfToken(env: Env): Promise<{ token: string | null; 
   }
   const stored = await getSetting(env.DB, "cf_api_token");
   if (!stored) return { token: null, source: null };
-  if (!env.SECRET_KEY) return { token: null, source: null };
   try {
-    return { token: await decryptSecret(stored, env.SECRET_KEY), source: "dashboard" };
+    return { token: await decryptStoredSecret(env, stored), source: "dashboard" };
   } catch {
     return { token: null, source: null };
   }
