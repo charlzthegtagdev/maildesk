@@ -1,13 +1,12 @@
 {
   // Maildesk — unlimited mailboxes on Cloudflare Workers.
   //
-  // Before the first deploy:
-  //   1. npx wrangler d1 create maildesk   → paste the id into database_id below
-  //   2. keep "name" and WORKER_NAME identical (Email Routing rules use WORKER_NAME)
+  // Deploys the Worker `charlzsys`, using the existing maildesk D1 database and R2 bucket.
+  // Keep "name" and WORKER_NAME identical — Email Routing rules point at WORKER_NAME.
   //
   // `build.command` runs the SPA build for both `wrangler deploy` and Cloudflare's
   // Git builds, so `dist/client` always exists when the assets are uploaded.
-  "name": "maildesk",
+  "name": "charlzsys",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "build": {
@@ -17,7 +16,7 @@
   "vars": {
     "APP_NAME": "Maildesk",
     // The name of THIS worker. Email Routing rules point here, so it must match `name` above.
-    "WORKER_NAME": "maildesk",
+    "WORKER_NAME": "charlzsys",
   },
   "assets": {
     "directory": "dist/client",
@@ -29,13 +28,14 @@
     {
       "binding": "DB",
       "database_name": "maildesk",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "9ea2d13f-049b-4f13-b43b-92b4a21e1a8a",
     },
   ],
   "r2_buckets": [
     {
       "binding": "FILES",
       "bucket_name": "maildesk-mail",
+      "preview_bucket_name": "maildesk-mail",
     },
   ],
 }
