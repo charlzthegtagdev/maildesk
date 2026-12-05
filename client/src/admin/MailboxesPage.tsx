@@ -21,13 +21,22 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
   const [busy, setBusy] = useState(false);
   const [modalError, setModalError] = useState("");
 
-  const [form, setForm] = useState({ domainId: "", localPart: "", name: "", quotaMb: "", userId: "" });
+  const [form, setForm] = useState({
+    domainId: "",
+    localPart: "",
+    name: "",
+    quotaMb: "",
+    userId: "",
+    isShared: false,
+    memberIds: [] as string[],
+  });
   const [editForm, setEditForm] = useState({
     name: "",
     quotaMb: "",
     signature: "",
     disabled: false,
     userId: "",
+    isShared: false,
     memberIds: [] as string[],
   });
   const [aliasForm, setAliasForm] = useState({ domainId: "", localPart: "", target: "" });
@@ -77,6 +86,8 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
       name: "",
       quotaMb: "",
       userId: "",
+      isShared: false,
+      memberIds: [],
     });
     setModalError("");
     setCreateOpen(true);
@@ -92,6 +103,8 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
         name: form.name,
         quotaMb: form.quotaMb === "" ? null : Number(form.quotaMb),
         userId: form.userId || null,
+        isShared: form.isShared,
+        memberUserIds: form.memberIds,
       });
       toast("Mailbox created", "success");
       setCreateOpen(false);
@@ -111,6 +124,7 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
       signature: mailbox.signature ?? "",
       disabled: Boolean(mailbox.disabled),
       userId: mailbox.user_id ?? "",
+      isShared: Boolean(mailbox.is_shared),
       memberIds: (mailbox.members ?? []).map((member) => member.id),
     });
     setModalError("");
@@ -127,6 +141,7 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
         signature: editForm.signature,
         disabled: editForm.disabled,
         userId: editForm.userId || null,
+        isShared: editForm.isShared,
         memberUserIds: editForm.memberIds,
       });
       toast("Mailbox updated", "success");
@@ -284,6 +299,7 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
                                 {mailbox.local_part}@{mailbox.domain_name}
                               </div>
                               <div className="sub">{mailbox.name}</div>
+                              {mailbox.is_shared ? <div className="sub">shared inbox</div> : null}
                             </div>
                           </div>
                         </td>
@@ -439,6 +455,37 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
             </select>
           </Field>
         </div>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={form.isShared}
+            onChange={(event) => setForm({ ...form, isShared: event.target.checked })}
+          />
+          Shared inbox — everyone in the org can open it
+        </label>
+        <Field label="Share with" hint="Pick the people who should see this inbox instead of everyone.">
+          {users.length === 0 ? (
+            <p className="muted">Create user accounts first, then share this mailbox with them.</p>
+          ) : (
+            users.map((user) => (
+              <label key={user.id} className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={form.memberIds.includes(user.id)}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      memberIds: event.target.checked
+                        ? [...current.memberIds, user.id]
+                        : current.memberIds.filter((id) => id !== user.id),
+                    }))
+                  }
+                />
+                {user.email}
+              </label>
+            ))
+          )}
+        </Field>
       </Modal>
 
       <Modal
@@ -482,6 +529,14 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
             </select>
           </Field>
         </div>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={editForm.isShared}
+            onChange={(event) => setEditForm({ ...editForm, isShared: event.target.checked })}
+          />
+          Shared inbox — everyone in the org can open it
+        </label>
         <Field label="Shared with" hint="Ticked people can open this inbox and send from it.">
           {users.length === 0 ? (
             <p className="muted">Create user accounts first, then share this mailbox with them.</p>

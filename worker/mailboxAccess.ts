@@ -1,12 +1,13 @@
 import type { UserRow } from "./types";
 
 /**
- * Which mailboxes a signed-in user may open.
+ * Which mailboxes a signed-in user may open in the mail app.
  *
- * Owner and admin accounts see every mailbox (they run the console); members see
- * the mailboxes assigned to them plus any shared with them through
- * `mailbox_members`. Mailboxes with no owner stay visible to admins, so an
- * existing install keeps working after the sharing feature lands.
+ * Nobody — admins included — sees another person's private mailbox. A mailbox is
+ * reachable when you own it, it was shared with you through `mailbox_members`,
+ * or it is a shared inbox (`is_shared`) that the whole org can open. Admins also
+ * keep mailboxes that have no owner, so those never become unreachable. The
+ * admin console still lists every mailbox for management.
  */
 export interface MailboxScope {
   all: boolean;
@@ -14,15 +15,16 @@ export interface MailboxScope {
 }
 
 export async function mailboxScope(db: D1Database, user: UserRow): Promise<MailboxScope> {
-  if (user.role !== "member") return { all: true, ids: [] };
-
   const rows = await db
     .prepare(
-      `SELECT id FROM mailboxes WHERE user_id = ?
+      `SELECT id FROM mailboxes
+       WHERE user_id = ?
+          OR is_shared = 1
+          OR (? = 1 AND user_id IS NULL)
        UNION
        SELECT mailbox_id AS id FROM mailbox_members WHERE user_id = ?`,
     )
-    .bind(user.id, user.id)
+    .bind(user.id, user.role === "member" ? 0 : 1, user.id)
     .all<{ id: string }>();
 
   return { all: false, ids: (rows.results ?? []).map((row) => row.id).filter(Boolean) };
@@ -41,16 +43,16 @@ export async function canAccessMailbox(
   mailboxId: string | null,
 ): Promise<boolean> {
   if (!mailboxId) return false;
-  if (user.role !== "member") return true;
 
   const row = await db
     .prepare(
-      `SELECT 1 AS ok FROM mailboxes WHERE id = ? AND user_id = ?
-       UNION ALL
-       SELECT 1 AS ok FROM mailbox_members WHERE mailbox_id = ? AND user_id = ?
+      `SELECT 1 AS ok FROM mailboxes
+       WHERE id = ?
+         AND (user_id = ? OR is_shared = 1 OR (? = 1 AND user_id IS NULL)
+              OR id IN (SELECT mailbox_id FROM mailbox_members WHERE user_id = ?))
        LIMIT 1`,
     )
-    .bind(mailboxId, user.id, mailboxId, user.id)
+    .bind(mailboxId, user.id, user.role === "member" ? 0 : 1, user.id)
     .first<{ ok: number }>();
 
   return Boolean(row);

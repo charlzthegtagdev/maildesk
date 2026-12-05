@@ -39,6 +39,8 @@ export interface Mailbox {
   user_id: string | null;
   quota_mb: number | null;
   disabled: number;
+  /** A shared inbox: everyone in the org can open it. */
+  is_shared?: number;
   signature: string | null;
   rule_status: string | null;
   domain_name: string;
@@ -180,6 +182,7 @@ export interface MailboxNav {
   unread: number;
   total: number;
   member_count?: number;
+  is_shared?: boolean;
   owner_user_id?: string | null;
   /** True when the mailbox belongs to somebody else and was shared with you. */
   shared?: boolean;

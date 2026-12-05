@@ -46,6 +46,7 @@ const DDL: string[] = [
     user_id TEXT,
     quota_mb INTEGER,
     disabled INTEGER NOT NULL DEFAULT 0,
+    is_shared INTEGER NOT NULL DEFAULT 0,
     signature TEXT,
     rule_id TEXT,
     rule_status TEXT,
@@ -154,6 +155,7 @@ const DDL: string[] = [
 /** Columns added after the first release; each fails harmlessly when it already exists. */
 const MIGRATIONS: string[] = [
   "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE mailboxes ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0",
 ];
 
 let schemaReady: Promise<void> | null = null;

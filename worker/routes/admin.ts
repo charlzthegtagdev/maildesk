@@ -508,6 +508,8 @@ adminRoutes.post("/mailboxes", async (c) => {
     name?: string;
     quotaMb?: number | string | null;
     userId?: string | null;
+    isShared?: boolean;
+    memberUserIds?: string[];
   }>();
 
   const domain = await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?")
@@ -529,8 +531,31 @@ adminRoutes.post("/mailboxes", async (c) => {
     toInt(body.quotaMb, null),
   );
 
-  await logActivity(c.env.DB, "mailbox.created", `${mailbox.local_part}@${domain.name}`, c.get("user").email);
-  return c.json({ mailbox }, 201);
+  const memberIds = Array.isArray(body.memberUserIds)
+    ? [...new Set(body.memberUserIds.map((value) => String(value)).filter(Boolean))].slice(0, 200)
+    : [];
+  if (body.isShared) {
+    await c.env.DB.prepare("UPDATE mailboxes SET is_shared = 1 WHERE id = ?").bind(mailbox.id).run();
+  }
+  if (memberIds.length) {
+    const createdAt = nowIso();
+    await c.env.DB.batch(
+      memberIds.map((userId) =>
+        c.env.DB.prepare(
+          "INSERT OR IGNORE INTO mailbox_members (mailbox_id, user_id, created_at) VALUES (?, ?, ?)",
+        ).bind(mailbox.id, userId, createdAt),
+      ),
+    );
+  }
+
+  const created = (await c.env.DB.prepare("SELECT * FROM mailboxes WHERE id = ?").bind(mailbox.id).first<MailboxRow>())!;
+  await logActivity(
+    c.env.DB,
+    "mailbox.created",
+    `${mailbox.local_part}@${domain.name}${body.isShared ? " (shared inbox)" : ""}`,
+    c.get("user").email,
+  );
+  return c.json({ mailbox: created }, 201);
 });
 
 adminRoutes.patch("/mailboxes/:id", async (c) => {
@@ -541,6 +566,7 @@ adminRoutes.patch("/mailboxes/:id", async (c) => {
     disabled?: boolean;
     signature?: string;
     userId?: string | null;
+    isShared?: boolean;
     memberUserIds?: string[];
   }>();
 
@@ -566,6 +592,12 @@ adminRoutes.patch("/mailboxes/:id", async (c) => {
   if (body.userId !== undefined) {
     await c.env.DB.prepare("UPDATE mailboxes SET user_id = ? WHERE id = ?")
       .bind(body.userId ? String(body.userId) : null, id)
+      .run();
+  }
+
+  if (body.isShared !== undefined) {
+    await c.env.DB.prepare("UPDATE mailboxes SET is_shared = ? WHERE id = ?")
+      .bind(body.isShared ? 1 : 0, id)
       .run();
   }
 

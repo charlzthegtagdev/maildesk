@@ -78,7 +78,7 @@ mailRoutes.get("/folders", async (c) => {
 
   const mailboxScopeClause = scopeClause(scope, "mb.id");
   const mailboxes = await c.env.DB.prepare(
-    `SELECT mb.id, mb.local_part, mb.name, mb.user_id, d.name AS domain_name,
+    `SELECT mb.id, mb.local_part, mb.name, mb.user_id, mb.is_shared, d.name AS domain_name,
        (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id AND m.direction = 'inbound' AND m.is_read = 0 AND m.is_trashed = 0) AS unread,
        (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id) AS total,
        (SELECT COUNT(*) FROM mailbox_members mm WHERE mm.mailbox_id = mb.id) AS member_count
@@ -92,6 +92,7 @@ mailRoutes.get("/folders", async (c) => {
       local_part: string;
       name: string;
       user_id: string | null;
+      is_shared: number;
       domain_name: string;
       unread: number;
       total: number;
@@ -116,7 +117,8 @@ mailRoutes.get("/folders", async (c) => {
       total: Number(row.total ?? 0),
       member_count: Number(row.member_count ?? 0),
       owner_user_id: row.user_id,
-      shared: Boolean(row.user_id) && row.user_id !== user.id,
+      is_shared: Boolean(row.is_shared),
+      shared: Boolean(row.is_shared) || (Boolean(row.user_id) && row.user_id !== user.id),
     })),
   });
 });

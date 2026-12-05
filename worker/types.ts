@@ -54,6 +54,8 @@ export interface MailboxRow {
   user_id: string | null;
   quota_mb: number | null;
   disabled: number;
+  /** A shared inbox: every signed-in account can open it. */
+  is_shared: number;
   signature: string | null;
   rule_id: string | null;
   rule_status: string | null;
