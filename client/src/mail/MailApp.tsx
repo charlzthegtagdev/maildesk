@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AvatarCropModal } from "../AvatarCrop";
 import { apiGet, apiPatch, apiPost } from "../api";
 import { avatarColor, bytes, fullDate, initials, shortDate } from "../format";
 import { Icon } from "../icons";
@@ -276,8 +277,9 @@ export function MailApp({
   const identity = options?.identities.find((item) => item.id === compose?.identityId) ?? options?.identities[0];
   const isAdmin = user.role !== "member";
   const avatarInput = useRef<HTMLInputElement | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
-  async function uploadAvatar(file: File) {
+  function pickAvatar(file: File) {
     if (!file.type.startsWith("image/")) {
       toast("Choose an image file (PNG, JPEG, GIF, WebP)", "error");
       return;
@@ -286,8 +288,12 @@ export function MailApp({
       toast("Profile pictures must be 25 MB or smaller", "error");
       return;
     }
+    setCropFile(file);
+  }
+
+  async function uploadAvatar(blob: Blob) {
     const body = new FormData();
-    body.append("avatar", file);
+    body.append("avatar", new File([blob], "avatar.jpg", { type: blob.type || "image/jpeg" }));
     try {
       const response = await fetch("/api/auth/avatar", { method: "POST", body, credentials: "same-origin" });
       const payload = (await response.json().catch(() => null)) as { user?: Me; message?: string } | null;
@@ -360,10 +366,20 @@ export function MailApp({
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) void uploadAvatar(file);
+                if (file) pickAvatar(file);
                 event.target.value = "";
               }}
             />
+            {cropFile ? (
+              <AvatarCropModal
+                file={cropFile}
+                onCancel={() => setCropFile(null)}
+                onSave={async (blob) => {
+                  await uploadAvatar(blob);
+                  setCropFile(null);
+                }}
+              />
+            ) : null}
             {menuOpen ? (
               <div className="menu">
                 <div className="menu-header">

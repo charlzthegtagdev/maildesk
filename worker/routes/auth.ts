@@ -232,7 +232,8 @@ authRoutes.post("/avatar", async (c) => {
     throw new HTTPException(413, { message: "Profile pictures must be 25 MB or smaller" });
   }
 
-  const key = `avatars/${user.id}`;
+  // A fresh key every time: the URL changes, so a cached picture cannot win.
+  const key = `avatars/${user.id}/${Date.now().toString(36)}`;
   const previous = user.avatar_key;
   await c.env.FILES.put(key, await file.arrayBuffer(), {
     httpMetadata: { contentType: file.type, cacheControl: "private, max-age=300" },
@@ -265,7 +266,7 @@ authRoutes.get("/avatar/:userId", async (c) => {
   return new Response(object.body, {
     headers: {
       "Content-Type": object.httpMetadata?.contentType || "image/png",
-      "Cache-Control": "private, max-age=300",
+      "Cache-Control": "private, no-store",
     },
   });
 });

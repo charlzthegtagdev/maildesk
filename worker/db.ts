@@ -218,7 +218,9 @@ export function publicUser(user: UserRow): AuthUser {
     name: user.name,
     role: user.role,
     mustChangePassword: Boolean(user.must_change_password),
-    avatarUrl: user.avatar_key ? `/api/auth/avatar/${user.id}` : null,
+    avatarUrl: user.avatar_key
+      ? `/api/auth/avatar/${user.id}?v=${encodeURIComponent(user.avatar_key.split("/").pop() || "")}`
+      : null,
   };
 }
 
