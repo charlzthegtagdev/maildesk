@@ -16,6 +16,14 @@ function normalizeSafeWord(value: unknown): string {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** Domain names for the sign-in form: address + domain picker instead of a full email. */
+authRoutes.get("/domains", async (c) => {
+  const rows = await c.env.DB.prepare("SELECT name FROM domains WHERE status != 'disabled' ORDER BY name").all<{
+    name: string;
+  }>();
+  return c.json({ domains: (rows.results ?? []).map((row) => row.name) });
+});
+
 authRoutes.get("/state", async (c) => {
   const user = await currentUser(c, c.env.DB);
   const { token, source } = await resolveCfToken(c.env);
@@ -158,8 +166,10 @@ authRoutes.post("/recover", async (c) => {
 });
 
 authRoutes.post("/login", async (c) => {
-  const body = await c.req.json<{ email?: string; password?: string }>();
-  const email = normalizeAddress(body.email);
+  const body = await c.req.json<{ email?: string; username?: string; domain?: string; password?: string }>();
+  const username = String(body.username ?? "").trim();
+  const domain = String(body.domain ?? "").trim();
+  const email = normalizeAddress(body.email) || (username && domain ? normalizeAddress(`${username}@${domain}`) : "");
   const password = String(body.password ?? "");
 
   const user = await c.env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<UserRow>();
@@ -167,7 +177,7 @@ authRoutes.post("/login", async (c) => {
 
   if (!user || !valid) {
     await logActivity(c.env.DB, "auth.failed", `Failed sign-in for ${email || "unknown"}`, null, "warn");
-    throw new HTTPException(401, { message: "Wrong email or password" });
+    throw new HTTPException(401, { message: username ? "Wrong username or password" : "Wrong email or password" });
   }
   if (user.disabled) throw new HTTPException(403, { message: "This account is disabled" });
 

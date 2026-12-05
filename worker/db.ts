@@ -51,6 +51,12 @@ const DDL: string[] = [
     created_at TEXT NOT NULL,
     UNIQUE (domain_id, local_part)
   )`,
+  `CREATE TABLE IF NOT EXISTS mailbox_members (
+    mailbox_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (mailbox_id, user_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS aliases (
     id TEXT PRIMARY KEY,
     domain_id TEXT NOT NULL,
@@ -137,6 +143,7 @@ const DDL: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_messages_folder ON messages (direction, is_trashed, received_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_messages_domain ON messages (domain_id, received_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_mailboxes_domain ON mailboxes (domain_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_mailbox_members_user ON mailbox_members (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments (message_id)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_activity_at ON activity (at DESC)`,

@@ -22,7 +22,14 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
   const [modalError, setModalError] = useState("");
 
   const [form, setForm] = useState({ domainId: "", localPart: "", name: "", quotaMb: "", userId: "" });
-  const [editForm, setEditForm] = useState({ name: "", quotaMb: "", signature: "", disabled: false, userId: "" });
+  const [editForm, setEditForm] = useState({
+    name: "",
+    quotaMb: "",
+    signature: "",
+    disabled: false,
+    userId: "",
+    memberIds: [] as string[],
+  });
   const [aliasForm, setAliasForm] = useState({ domainId: "", localPart: "", target: "" });
 
   useEffect(() => setTab(initialTab), [initialTab]);
@@ -104,6 +111,7 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
       signature: mailbox.signature ?? "",
       disabled: Boolean(mailbox.disabled),
       userId: mailbox.user_id ?? "",
+      memberIds: (mailbox.members ?? []).map((member) => member.id),
     });
     setModalError("");
   }
@@ -119,6 +127,7 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
         signature: editForm.signature,
         disabled: editForm.disabled,
         userId: editForm.userId || null,
+        memberUserIds: editForm.memberIds,
       });
       toast("Mailbox updated", "success");
       setEditing(null);
@@ -284,6 +293,11 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
                           ) : (
                             <span className="muted">—</span>
                           )}
+                          {mailbox.members?.length ? (
+                            <div className="sub">
+                              shared with {mailbox.members.length} {mailbox.members.length === 1 ? "person" : "people"}
+                            </div>
+                          ) : null}
                         </td>
                         <td>{mailbox.message_count}</td>
                         <td className="sub">{quotaLabel(mailbox.used_bytes, mailbox.quota_mb)}</td>
@@ -468,6 +482,29 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
             </select>
           </Field>
         </div>
+        <Field label="Shared with" hint="Ticked people can open this inbox and send from it.">
+          {users.length === 0 ? (
+            <p className="muted">Create user accounts first, then share this mailbox with them.</p>
+          ) : (
+            users.map((user) => (
+              <label key={user.id} className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={editForm.memberIds.includes(user.id)}
+                  onChange={(event) =>
+                    setEditForm((current) => ({
+                      ...current,
+                      memberIds: event.target.checked
+                        ? [...current.memberIds, user.id]
+                        : current.memberIds.filter((id) => id !== user.id),
+                    }))
+                  }
+                />
+                {user.email}
+              </label>
+            ))
+          )}
+        </Field>
         <Field label="Signature">
           <textarea
             value={editForm.signature}

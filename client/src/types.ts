@@ -42,6 +42,7 @@ export interface Mailbox {
   rule_status: string | null;
   domain_name: string;
   user_email?: string | null;
+  members?: { id: string; email: string; name: string }[];
   used_bytes: number;
   message_count: number;
   created_at: string;
@@ -176,6 +177,10 @@ export interface MailboxNav {
   domain_name: string;
   unread: number;
   total: number;
+  member_count?: number;
+  owner_user_id?: string | null;
+  /** True when the mailbox belongs to somebody else and was shared with you. */
+  shared?: boolean;
 }
 
 export interface ComposeOptions {

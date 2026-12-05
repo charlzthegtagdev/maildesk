@@ -1,7 +1,8 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requireAuth } from "../auth";
 import { logActivity } from "../db";
+import { canAccessMailbox, mailboxScope, scopeClause } from "../mailboxAccess";
 import { decryptStoredSecret } from "../secrets";
 import { sendMail } from "../smtp";
 import {
@@ -23,6 +24,30 @@ export const mailRoutes = new Hono<App>();
 
 mailRoutes.use("*", requireAuth);
 
+/** Members only reach mailboxes they own or that are shared with them. */
+async function requireMessage(c: Context<App>, id: string): Promise<MessageRow> {
+  const message = await c.env.DB.prepare("SELECT * FROM messages WHERE id = ?").bind(id).first<MessageRow>();
+  if (!message) throw new HTTPException(404, { message: "Message not found" });
+  if (!(await canAccessMailbox(c.env.DB, c.get("user"), message.mailbox_id))) {
+    throw new HTTPException(403, { message: "This mailbox is not shared with you" });
+  }
+  return message;
+}
+
+/** Drops ids the signed-in user cannot act on. */
+async function accessibleMessageIds(c: Context<App>, ids: string[]): Promise<string[]> {
+  const scope = await mailboxScope(c.env.DB, c.get("user"));
+  if (scope.all) return ids;
+  const clause = scopeClause(scope, "mailbox_id");
+  const placeholders = ids.map(() => "?").join(",");
+  const rows = await c.env.DB.prepare(
+    `SELECT id FROM messages WHERE id IN (${placeholders})${clause.sql ? ` AND ${clause.sql}` : ""}`,
+  )
+    .bind(...ids, ...clause.params)
+    .all<{ id: string }>();
+  return (rows.results ?? []).map((row) => row.id);
+}
+
 const FOLDERS: Record<string, string[]> = {
   inbox: ["m.direction = 'inbound'", "m.is_trashed = 0", "m.is_archived = 0"],
   sent: ["m.direction = 'outbound'", "m.is_trashed = 0"],
@@ -34,6 +59,10 @@ const FOLDERS: Record<string, string[]> = {
 };
 
 mailRoutes.get("/folders", async (c) => {
+  const user = c.get("user");
+  const scope = await mailboxScope(c.env.DB, user);
+  const messageScope = scopeClause(scope, "mailbox_id");
+
   const rows = await c.env.DB.prepare(
     `SELECT
        SUM(CASE WHEN direction = 'inbound' AND is_read = 0 AND is_trashed = 0 AND is_archived = 0 THEN 1 ELSE 0 END) AS inbox,
@@ -42,17 +71,32 @@ mailRoutes.get("/folders", async (c) => {
        SUM(CASE WHEN is_trashed = 1 THEN 1 ELSE 0 END) AS trash,
        SUM(CASE WHEN is_archived = 1 AND is_trashed = 0 THEN 1 ELSE 0 END) AS archive,
        SUM(CASE WHEN is_trashed = 0 THEN 1 ELSE 0 END) AS all_mail
-     FROM messages`,
-  ).first<Record<string, number | null>>();
+     FROM messages${messageScope.sql ? ` WHERE ${messageScope.sql}` : ""}`,
+  )
+    .bind(...messageScope.params)
+    .first<Record<string, number | null>>();
 
+  const mailboxScopeClause = scopeClause(scope, "mb.id");
   const mailboxes = await c.env.DB.prepare(
-    `SELECT mb.id, mb.local_part, mb.name, d.name AS domain_name,
+    `SELECT mb.id, mb.local_part, mb.name, mb.user_id, d.name AS domain_name,
        (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id AND m.direction = 'inbound' AND m.is_read = 0 AND m.is_trashed = 0) AS unread,
-       (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id) AS total
+       (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id) AS total,
+       (SELECT COUNT(*) FROM mailbox_members mm WHERE mm.mailbox_id = mb.id) AS member_count
      FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
-     WHERE mb.disabled = 0
+     WHERE mb.disabled = 0${mailboxScopeClause.sql ? ` AND ${mailboxScopeClause.sql}` : ""}
      ORDER BY d.name, mb.local_part`,
-  ).all();
+  )
+    .bind(...mailboxScopeClause.params)
+    .all<{
+      id: string;
+      local_part: string;
+      name: string;
+      user_id: string | null;
+      domain_name: string;
+      unread: number;
+      total: number;
+      member_count: number;
+    }>();
 
   return c.json({
     counts: {
@@ -63,7 +107,17 @@ mailRoutes.get("/folders", async (c) => {
       archive: Number(rows?.archive ?? 0),
       all: Number(rows?.all_mail ?? 0),
     },
-    mailboxes: mailboxes.results ?? [],
+    mailboxes: (mailboxes.results ?? []).map((row) => ({
+      id: row.id,
+      local_part: row.local_part,
+      name: row.name,
+      domain_name: row.domain_name,
+      unread: Number(row.unread ?? 0),
+      total: Number(row.total ?? 0),
+      member_count: Number(row.member_count ?? 0),
+      owner_user_id: row.user_id,
+      shared: Boolean(row.user_id) && row.user_id !== user.id,
+    })),
   });
 });
 
@@ -71,6 +125,12 @@ mailRoutes.get("/messages", async (c) => {
   const folder = FOLDERS[c.req.query("folder") ?? "inbox"] ? c.req.query("folder") ?? "inbox" : "inbox";
   const conditions = [...FOLDERS[folder]];
   const params: unknown[] = [];
+
+  const messageScope = scopeClause(await mailboxScope(c.env.DB, c.get("user")), "m.mailbox_id");
+  if (messageScope.sql) {
+    conditions.push(messageScope.sql);
+    params.push(...messageScope.params);
+  }
 
   const mailboxId = c.req.query("mailboxId");
   if (mailboxId) {
@@ -109,10 +169,7 @@ mailRoutes.get("/messages", async (c) => {
 });
 
 mailRoutes.get("/messages/:id", async (c) => {
-  const message = await c.env.DB.prepare("SELECT * FROM messages WHERE id = ?")
-    .bind(c.req.param("id"))
-    .first<MessageRow>();
-  if (!message) throw new HTTPException(404, { message: "Message not found" });
+  const message = await requireMessage(c, c.req.param("id"));
 
   const attachments = await c.env.DB.prepare(
     "SELECT id, filename, content_type, size FROM attachments WHERE message_id = ?",
@@ -132,7 +189,7 @@ mailRoutes.get("/messages/:id", async (c) => {
 });
 
 mailRoutes.patch("/messages/:id", async (c) => {
-  const id = c.req.param("id");
+  const id = (await requireMessage(c, c.req.param("id"))).id;
   const body = await c.req.json<{ isRead?: boolean; isStarred?: boolean; isTrashed?: boolean; isArchived?: boolean }>();
   const sets: string[] = [];
   const params: unknown[] = [];
@@ -181,14 +238,17 @@ async function deleteMessages(env: Env, ids: string[]): Promise<void> {
 }
 
 mailRoutes.delete("/messages/:id", async (c) => {
-  await deleteMessages(c.env, [c.req.param("id")]);
+  const message = await requireMessage(c, c.req.param("id"));
+  await deleteMessages(c.env, [message.id]);
   return c.json({ ok: true });
 });
 
 mailRoutes.post("/messages/bulk", async (c) => {
   const body = await c.req.json<{ action?: string; ids?: string[] }>();
-  const ids = (body.ids ?? []).filter((id) => typeof id === "string").slice(0, 200);
-  if (!ids.length) throw new HTTPException(400, { message: "Select at least one message" });
+  const requested = (body.ids ?? []).filter((id) => typeof id === "string").slice(0, 200);
+  if (!requested.length) throw new HTTPException(400, { message: "Select at least one message" });
+  const ids = await accessibleMessageIds(c, requested);
+  if (!ids.length) throw new HTTPException(403, { message: "Those messages are not in a mailbox you can open" });
   const placeholders = ids.map(() => "?").join(",");
 
   switch (body.action) {
@@ -225,10 +285,8 @@ mailRoutes.post("/messages/bulk", async (c) => {
 });
 
 mailRoutes.get("/messages/:id/raw", async (c) => {
-  const message = await c.env.DB.prepare("SELECT * FROM messages WHERE id = ?")
-    .bind(c.req.param("id"))
-    .first<MessageRow>();
-  if (!message?.r2_key) throw new HTTPException(404, { message: "No raw message stored" });
+  const message = await requireMessage(c, c.req.param("id"));
+  if (!message.r2_key) throw new HTTPException(404, { message: "No raw message stored" });
   const object = await c.env.FILES.get(message.r2_key);
   if (!object) throw new HTTPException(404, { message: "Raw message is no longer in storage" });
 
@@ -242,6 +300,7 @@ mailRoutes.get("/messages/:id/raw", async (c) => {
 });
 
 mailRoutes.get("/messages/:id/attachments/:attachmentId", async (c) => {
+  await requireMessage(c, c.req.param("id"));
   const attachment = await c.env.DB.prepare(
     "SELECT * FROM attachments WHERE id = ? AND message_id = ?",
   )
@@ -264,11 +323,14 @@ mailRoutes.get("/messages/:id/attachments/:attachmentId", async (c) => {
 /* --------------------------------------------------------------- compose */
 
 mailRoutes.get("/compose-options", async (c) => {
+  const identityScope = scopeClause(await mailboxScope(c.env.DB, c.get("user")), "mb.id");
   const identities = await c.env.DB.prepare(
     `SELECT mb.id, mb.local_part, mb.name, mb.signature, d.name AS domain_name
      FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
-     WHERE mb.disabled = 0 ORDER BY d.name, mb.local_part`,
-  ).all<{ id: string; local_part: string; name: string; signature: string | null; domain_name: string }>();
+     WHERE mb.disabled = 0${identityScope.sql ? ` AND ${identityScope.sql}` : ""} ORDER BY d.name, mb.local_part`,
+  )
+    .bind(...identityScope.params)
+    .all<{ id: string; local_part: string; name: string; signature: string | null; domain_name: string }>();
 
   const accounts = await c.env.DB.prepare(
     "SELECT id, name, host, from_email, from_name, is_default, status FROM smtp_accounts ORDER BY is_default DESC, created_at",
@@ -362,6 +424,10 @@ mailRoutes.post("/messages/send", async (c) => {
   )
     .bind(splitAddress(fromEmail)?.local ?? "", splitAddress(fromEmail)?.domain ?? "")
     .first<{ id: string; domain_id: string }>();
+
+  if (mailbox && !(await canAccessMailbox(c.env.DB, c.get("user"), mailbox.id))) {
+    throw new HTTPException(403, { message: "You can only send from a mailbox you can open" });
+  }
 
   const id = randomId("msg");
   const storedMessageId = result.messageId || `<${crypto.randomUUID()}@${splitAddress(fromEmail)?.domain ?? "maildesk"}>`;

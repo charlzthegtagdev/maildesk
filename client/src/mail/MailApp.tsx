@@ -418,6 +418,7 @@ export function MailApp({
               >
                 <span className="dot" style={{ background: avatarColor(`${mailbox.local_part}@${mailbox.domain_name}`) }} />
                 <span className="addr">{mailbox.local_part}@{mailbox.domain_name}</span>
+                {mailbox.shared ? <span className="sub">shared</span> : null}
                 {mailbox.unread ? <span className="count">{mailbox.unread}</span> : null}
               </button>
             ))}

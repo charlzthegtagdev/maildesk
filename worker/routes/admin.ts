@@ -482,7 +482,23 @@ adminRoutes.get("/mailboxes", async (c) => {
 
   const statement = domainId ? c.env.DB.prepare(sql).bind(domainId) : c.env.DB.prepare(sql);
   const rows = await statement.all<MailboxListRow>();
-  return c.json({ mailboxes: rows.results ?? [] });
+
+  const members = await c.env.DB.prepare(
+    `SELECT mm.mailbox_id, u.id, u.email, u.name
+     FROM mailbox_members mm JOIN users u ON u.id = mm.user_id
+     ORDER BY u.email`,
+  ).all<{ mailbox_id: string; id: string; email: string; name: string }>();
+
+  const byMailbox = new Map<string, { id: string; email: string; name: string }[]>();
+  for (const row of members.results ?? []) {
+    const list = byMailbox.get(row.mailbox_id) ?? [];
+    list.push({ id: row.id, email: row.email, name: row.name });
+    byMailbox.set(row.mailbox_id, list);
+  }
+
+  return c.json({
+    mailboxes: (rows.results ?? []).map((row) => ({ ...row, members: byMailbox.get(row.id) ?? [] })),
+  });
 });
 
 adminRoutes.post("/mailboxes", async (c) => {
@@ -525,6 +541,7 @@ adminRoutes.patch("/mailboxes/:id", async (c) => {
     disabled?: boolean;
     signature?: string;
     userId?: string | null;
+    memberUserIds?: string[];
   }>();
 
   const mailbox = await c.env.DB.prepare("SELECT * FROM mailboxes WHERE id = ?").bind(id).first<MailboxRow>();
@@ -550,6 +567,30 @@ adminRoutes.patch("/mailboxes/:id", async (c) => {
     await c.env.DB.prepare("UPDATE mailboxes SET user_id = ? WHERE id = ?")
       .bind(body.userId ? String(body.userId) : null, id)
       .run();
+  }
+
+  if (body.memberUserIds !== undefined) {
+    const memberIds = Array.isArray(body.memberUserIds)
+      ? [...new Set(body.memberUserIds.map((value) => String(value)).filter(Boolean))].slice(0, 200)
+      : [];
+
+    await c.env.DB.prepare("DELETE FROM mailbox_members WHERE mailbox_id = ?").bind(id).run();
+    if (memberIds.length) {
+      const createdAt = nowIso();
+      await c.env.DB.batch(
+        memberIds.map((userId) =>
+          c.env.DB.prepare(
+            "INSERT OR IGNORE INTO mailbox_members (mailbox_id, user_id, created_at) VALUES (?, ?, ?)",
+          ).bind(id, userId, createdAt),
+        ),
+      );
+    }
+    await logActivity(
+      c.env.DB,
+      "mailbox.shared",
+      `${mailbox.local_part} shared with ${memberIds.length} ${memberIds.length === 1 ? "person" : "people"}`,
+      c.get("user").email,
+    );
   }
 
   const updated = (await c.env.DB.prepare("SELECT * FROM mailboxes WHERE id = ?").bind(id).first<MailboxRow>())!;
