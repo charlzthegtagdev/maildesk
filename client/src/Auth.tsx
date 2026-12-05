@@ -28,10 +28,6 @@ function Shell({ appName, children }: { appName: string; children: ReactNode }) 
 export function LoginScreen({ appName, onDone }: { appName: string; onDone: (user: Me) => void }) {
   const [mode, setMode] = useState<"login" | "recover">("login");
   const [email, setEmail] = useState("");
-  const [username, setUsername] = useState("");
-  const [domain, setDomain] = useState("");
-  const [domains, setDomains] = useState<string[]>([]);
-  const [fullEmail, setFullEmail] = useState(false);
   const [password, setPassword] = useState("");
   const [safeWord, setSafeWord] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -39,22 +35,12 @@ export function LoginScreen({ appName, onDone }: { appName: string; onDone: (use
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    apiGet<{ domains: string[] }>("/api/auth/domains")
-      .then((data) => {
-        setDomains(data.domains);
-        setDomain((current) => current || data.domains[0] || "");
-      })
-      .catch(() => setDomains([]));
-  }, []);
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
     setBusy(true);
     try {
-      const payload = domains.length && !fullEmail ? { username, domain, password } : { email, password };
-      const data = await apiPost<{ user: Me }>("/api/auth/login", payload);
+      const data = await apiPost<{ user: Me }>("/api/auth/login", { email, password });
       onDone(data.user);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not sign in");
@@ -161,7 +147,7 @@ export function LoginScreen({ appName, onDone }: { appName: string; onDone: (use
     <Shell appName={appName}>
       <form className="auth-card" onSubmit={submit}>
         <h1>Sign in</h1>
-        <p className="auth-sub">Use your Maildesk administrator account to manage mailboxes, domains and sending.</p>
+        <p className="auth-sub">Use the login credentials your admin provided you.</p>
         {notice ? (
           <div className="notice">
             <Icon name="check" size={18} />
@@ -169,41 +155,17 @@ export function LoginScreen({ appName, onDone }: { appName: string; onDone: (use
           </div>
         ) : null}
         <InlineError>{error}</InlineError>
-        {domains.length > 0 && !fullEmail ? (
-          <div className="two-col">
-            <Field label="Address" htmlFor="login-username" hint="Before the @">
-              <input
-                id="login-username"
-                autoComplete="username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="hello"
-                required
-              />
-            </Field>
-            <Field label="Domain" htmlFor="login-domain">
-              <select id="login-domain" value={domain} onChange={(event) => setDomain(event.target.value)}>
-                {domains.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-        ) : (
-          <Field label="Email" htmlFor="login-email">
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-          </Field>
-        )}
+        <Field label="Email" htmlFor="login-email">
+          <input
+            id="login-email"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="you@example.com"
+            required
+          />
+        </Field>
         <Field label="Password" htmlFor="login-password">
           <input
             id="login-password"
@@ -230,13 +192,6 @@ export function LoginScreen({ appName, onDone }: { appName: string; onDone: (use
             Forgot your password?
           </button>
         </p>
-        {domains.length > 0 ? (
-          <p className="auth-foot">
-            <button type="button" className="auth-link" onClick={() => setFullEmail((current) => !current)}>
-              {fullEmail ? "Pick a domain instead" : "Sign in with a full email address"}
-            </button>
-          </p>
-        ) : null}
         <p className="auth-foot">
           Mail is delivered by Cloudflare Email Routing for every connected domain. Mailboxes are unlimited — no seats,
           no per-domain fees.

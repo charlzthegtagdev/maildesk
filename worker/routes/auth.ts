@@ -16,14 +16,6 @@ function normalizeSafeWord(value: unknown): string {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-/** Domain names for the sign-in form: address + domain picker instead of a full email. */
-authRoutes.get("/domains", async (c) => {
-  const rows = await c.env.DB.prepare("SELECT name FROM domains WHERE status != 'disabled' ORDER BY name").all<{
-    name: string;
-  }>();
-  return c.json({ domains: (rows.results ?? []).map((row) => row.name) });
-});
-
 authRoutes.get("/state", async (c) => {
   const user = await currentUser(c, c.env.DB);
   const { token, source } = await resolveCfToken(c.env);
