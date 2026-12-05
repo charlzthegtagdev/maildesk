@@ -11,8 +11,10 @@ import {
   listDnsRecords,
   listZones,
   provisionSubdomainDns,
+  isTokenRejected,
   resolveCfToken,
   setCatchAllToWorker,
+  TOKEN_REJECTED_MESSAGE,
 } from "../cloudflare";
 import { encryptSecret, hashPassword } from "../crypto";
 import { deleteSetting, getSetting, logActivity, putSetting } from "../db";
@@ -294,6 +296,9 @@ adminRoutes.get("/cf/zones", async (c) => {
       })),
     });
   } catch (error) {
+    if (isTokenRejected(error)) {
+      return c.json({ error: "cf_token_rejected", message: TOKEN_REJECTED_MESSAGE }, 400);
+    }
     throw new HTTPException(502, {
       message: error instanceof Error ? error.message : "Cloudflare rejected the API token",
     });
@@ -344,7 +349,11 @@ adminRoutes.post("/domains", async (c) => {
     return c.json({ domain: domainPayload(provisioned) }, 201);
   } catch (error) {
     const failed = (await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(id).first<DomainRow>())!;
-    const message = error instanceof Error ? error.message : "Cloudflare provisioning failed";
+    const message = isTokenRejected(error)
+      ? TOKEN_REJECTED_MESSAGE
+      : error instanceof Error
+        ? error.message
+        : "Cloudflare provisioning failed";
     return c.json({ error: "provision_failed", message, domain: domainPayload(failed) }, 502);
   }
 });
@@ -359,10 +368,12 @@ adminRoutes.post("/domains/:id/retry", async (c) => {
     return c.json({ domain: domainPayload(provisioned) });
   } catch (error) {
     const failed = (await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(domain.id).first<DomainRow>())!;
-    return c.json(
-      { error: "provision_failed", message: error instanceof Error ? error.message : "Failed", domain: domainPayload(failed) },
-      502,
-    );
+    const message = isTokenRejected(error)
+      ? TOKEN_REJECTED_MESSAGE
+      : error instanceof Error
+        ? error.message
+        : "Failed";
+    return c.json({ error: "provision_failed", message, domain: domainPayload(failed) }, 502);
   }
 });
 
@@ -1008,8 +1019,9 @@ adminRoutes.put("/settings/cf-token", async (c) => {
     await logActivity(c.env.DB, "cf.token_saved", `Token stored (${zones.length} zones visible)`, c.get("user").email);
     return c.json({ ok: true, zones: zones.length });
   } catch (error) {
-    const message =
-      error instanceof CloudflareError
+    const message = isTokenRejected(error)
+      ? TOKEN_REJECTED_MESSAGE
+      : error instanceof CloudflareError
         ? `${error.message}. Check that the token has Zone Read, DNS Edit and Email Routing Edit.`
         : error instanceof Error
           ? error.message

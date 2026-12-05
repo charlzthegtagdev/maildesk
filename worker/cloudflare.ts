@@ -236,6 +236,22 @@ export async function provisionSubdomainDns(token: string, zoneId: string, subdo
   return created;
 }
 
+/**
+ * Cloudflare answers a rolled, deleted or under-scoped token with
+ * `Authentication error` (code 10000) on any call, which reads like a bug in the
+ * app. Detect it so routes can say what to do instead.
+ */
+export function isTokenRejected(error: unknown): boolean {
+  if (!(error instanceof CloudflareError)) return false;
+  if (error.status === 401 || error.status === 403) return true;
+  return error.errors.some((item) => item.code === 10000 || item.code === 9109 || item.code === 1000);
+}
+
+export const TOKEN_REJECTED_MESSAGE =
+  "Cloudflare answered “Authentication error” for the API token. Create a token with Zone Read, " +
+  "DNS Edit and Email Routing Edit for the zones you want, save it in Settings → Cloudflare API " +
+  "token, then try again.";
+
 /** Resolve an API token from the environment or from encrypted storage. */
 export async function resolveCfToken(env: Env): Promise<{ token: string | null; source: "env" | "dashboard" | null }> {
   if (env.CF_API_TOKEN && env.CF_API_TOKEN.trim()) {

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { createSession, currentUser, destroySession, requireAuth, setupRequired } from "../auth";
-import { CloudflareError, listZones, resolveCfToken } from "../cloudflare";
+import { CloudflareError, isTokenRejected, listZones, resolveCfToken, TOKEN_REJECTED_MESSAGE } from "../cloudflare";
 import { encryptSecret, hashPassword, verifyPassword } from "../crypto";
 import { getSetting, getUserById, logActivity, publicUser, putSetting } from "../db";
 import { getAppSecret } from "../secrets";
@@ -55,8 +55,9 @@ authRoutes.post("/onboarding/token", async (c) => {
     );
     return c.json({ ok: true, zones: zones.length });
   } catch (error) {
-    const message =
-      error instanceof CloudflareError
+    const message = isTokenRejected(error)
+      ? TOKEN_REJECTED_MESSAGE
+      : error instanceof CloudflareError
         ? `${error.message}. Check that the token has Zone Read, DNS Edit and Email Routing Edit.`
         : error instanceof Error
           ? error.message
