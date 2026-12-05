@@ -702,7 +702,6 @@ adminRoutes.get("/users", async (c) => {
 adminRoutes.post("/users", async (c) => {
   const body = await c.req.json<{
     name?: string;
-    email?: string;
     password?: string;
     role?: string;
     domainId?: string;
@@ -710,12 +709,27 @@ adminRoutes.post("/users", async (c) => {
     quotaMb?: number | string | null;
   }>();
 
-  const email = normalizeAddress(body.email);
   const name = clampString(body.name, 120).trim();
   const password = String(body.password ?? "");
+  const domainId = clampString(body.domainId, 64).trim();
+  const localPart = clampString(body.localPart, 64).trim().toLowerCase();
+
   if (!name) throw new HTTPException(400, { message: "Enter a name" });
-  if (!isEmail(email)) throw new HTTPException(400, { message: "Enter a valid email address" });
   if (password.length < 8) throw new HTTPException(400, { message: "Use at least 8 characters for the password" });
+  if (!domainId) throw new HTTPException(400, { message: "Pick a verified domain for this user" });
+  if (!localPart || !/^[a-z0-9]([a-z0-9._+-]*[a-z0-9])?$/.test(localPart)) {
+    throw new HTTPException(400, { message: "Use a valid address before the @ (letters, numbers, . _ + -)" });
+  }
+
+  const domain = await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(domainId).first<DomainRow>();
+  if (!domain) throw new HTTPException(400, { message: "That domain is no longer connected" });
+  if (domain.status !== "active" && !domain.routing_enabled) {
+    throw new HTTPException(400, {
+      message: `${domain.name} is not verified yet. Finish its DNS and Email Routing setup, then add users on it.`,
+    });
+  }
+
+  const email = `${localPart}@${domain.name}`;
   if (await c.env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first()) {
     throw new HTTPException(409, { message: "A user with that email already exists" });
   }
@@ -728,28 +742,28 @@ adminRoutes.post("/users", async (c) => {
     .bind(id, email, name, await hashPassword(password), role, nowIso())
     .run();
 
-  // Every user gets an inbox: attach a mailbox on a managed domain when possible.
+  // The user's address on the verified domain is their inbox.
   let mailbox: MailboxRow | null = null;
   let warning: string | undefined;
   try {
-    let domain: DomainRow | null = null;
-    if (body.domainId) {
-      domain = await c.env.DB.prepare("SELECT * FROM domains WHERE id = ?").bind(String(body.domainId)).first<DomainRow>();
-    } else {
-      const emailDomain = splitAddress(email)?.domain;
-      if (emailDomain) {
-        domain = await c.env.DB.prepare("SELECT * FROM domains WHERE name = ?").bind(emailDomain).first<DomainRow>();
-      }
-    }
-    if (domain) {
-      const localPart = clampString(body.localPart, 64).trim().toLowerCase() || email.split("@")[0];
-      mailbox = await insertMailbox(c.env, domain, localPart, name, id, toInt(body.quotaMb, null));
-    } else {
-      warning = "No managed domain matches this address, so the user has no inbox yet. Create a mailbox for them once a domain is connected.";
-    }
+    mailbox = await insertMailbox(c.env, domain, localPart, name, id, toInt(body.quotaMb, null));
   } catch (error) {
-    if (error instanceof HTTPException) warning = error.message;
-    else warning = error instanceof Error ? error.message : "Could not create the inbox";
+    if (error instanceof HTTPException && error.status === 409) {
+      // The address already had a mailbox: hand ownership to this user instead of failing.
+      const existing = await c.env.DB.prepare("SELECT * FROM mailboxes WHERE domain_id = ? AND local_part = ?")
+        .bind(domain.id, localPart)
+        .first<MailboxRow>();
+      if (existing) {
+        await c.env.DB.prepare("UPDATE mailboxes SET user_id = ? WHERE id = ?").bind(id, existing.id).run();
+        mailbox = { ...existing, user_id: id };
+      } else {
+        warning = error.message;
+      }
+    } else if (error instanceof HTTPException) {
+      warning = error.message;
+    } else {
+      warning = error instanceof Error ? error.message : "Could not create the inbox";
+    }
   }
 
   await logActivity(c.env.DB, "user.created", `${email} (${role})`, c.get("user").email);

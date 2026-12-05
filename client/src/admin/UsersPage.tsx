@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../api";
 import { avatarColor, initials, relativeTime } from "../format";
 import { Icon } from "../icons";
@@ -24,10 +24,8 @@ export function UsersPage() {
 
   const [form, setForm] = useState({
     name: "",
-    email: "",
     password: "",
     role: "member",
-    createInbox: true,
     domainId: "",
     localPart: "",
   });
@@ -51,14 +49,20 @@ export function UsersPage() {
     void load();
   }, [load]);
 
+  /** Users are created on a domain that is fully verified, so their address really receives mail. */
+  const verifiedDomains = useMemo(
+    () => domains.filter((domain) => domain.status === "active" || Boolean(domain.routing_enabled)),
+    [domains],
+  );
+  const selectedDomain = verifiedDomains.find((domain) => domain.id === form.domainId);
+  const passwordTooShort = form.password.length < 8;
+
   function startCreate() {
     setForm({
       name: "",
-      email: "",
       password: generatePassword(),
       role: "member",
-      createInbox: true,
-      domainId: domains[0]?.id ?? "",
+      domainId: verifiedDomains[0]?.id ?? "",
       localPart: "",
     });
     setModalError("");
@@ -73,12 +77,10 @@ export function UsersPage() {
         "/api/users",
         {
           name: form.name,
-          email: form.email,
           password: form.password,
           role: form.role,
-          ...(form.createInbox && form.domainId
-            ? { domainId: form.domainId, localPart: form.localPart || form.email.split("@")[0] }
-            : {}),
+          domainId: form.domainId,
+          localPart: form.localPart,
         },
       );
       if (data.warning) toast(data.warning, "info");
@@ -141,7 +143,7 @@ export function UsersPage() {
           </p>
         </div>
         <div className="page-actions">
-          <Button variant="primary" icon="plus" onClick={startCreate}>
+          <Button variant="primary" icon="plus" onClick={startCreate} disabled={verifiedDomains.length === 0}>
             Add user
           </Button>
         </div>
@@ -216,7 +218,7 @@ export function UsersPage() {
             <Button
               variant="primary"
               loading={busy}
-              disabled={!form.name || !form.email || form.password.length < 8}
+              disabled={!form.name || !form.localPart || !form.domainId || passwordTooShort}
               onClick={() => void createUser()}
             >
               Create user
@@ -228,22 +230,25 @@ export function UsersPage() {
         <Field label="Name">
           <input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
         </Field>
-        <Field label="Email" hint="If it is on a connected domain, the inbox uses this exact address.">
-          <input
-            type="email"
-            value={form.email}
-            onChange={(event) => {
-              const email = event.target.value;
-              const previousPrefix = form.email.split("@")[0];
-              setForm((current) => ({
-                ...current,
-                email,
-                localPart:
-                  !current.localPart || current.localPart === previousPrefix ? email.split("@")[0] : current.localPart,
-              }));
-            }}
-          />
-        </Field>
+        <div className="two-col">
+          <Field label="Address" hint="Before the @">
+            <input
+              value={form.localPart}
+              onChange={(event) => setForm({ ...form, localPart: event.target.value })}
+              placeholder="hello"
+            />
+          </Field>
+          <Field label="Domain" hint="Verified domains only.">
+            <select value={form.domainId} onChange={(event) => setForm({ ...form, domainId: event.target.value })}>
+              {verifiedDomains.length === 0 ? <option value="">No verified domains</option> : null}
+              {verifiedDomains.map((domain) => (
+                <option key={domain.id} value={domain.id}>
+                  {domain.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
         <Field label="Password" hint="At least 8 characters.">
           <div className="row">
             <input value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
@@ -259,39 +264,22 @@ export function UsersPage() {
             <option value="owner">Owner</option>
           </select>
         </Field>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={form.createInbox}
-            onChange={(event) => setForm({ ...form, createInbox: event.target.checked })}
-          />
-          Create an inbox for this user
-        </label>
-        {form.createInbox ? (
-          <div className="two-col">
-            <Field label="Domain">
-              <select value={form.domainId} onChange={(event) => setForm({ ...form, domainId: event.target.value })}>
-                {domains.length === 0 ? <option value="">No domains connected</option> : null}
-                {domains.map((domain) => (
-                  <option key={domain.id} value={domain.id}>
-                    {domain.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Address">
-              <input
-                value={form.localPart}
-                onChange={(event) => setForm({ ...form, localPart: event.target.value })}
-                placeholder="name"
-              />
-            </Field>
+        {verifiedDomains.length === 0 ? (
+          <div className="notice">
+            <Icon name="globe" size={18} />
+            <span>Connect and verify a domain first — every user is created on one of your domains.</span>
           </div>
-        ) : null}
-        <p className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
-          Every user can have as many inboxes as you create — there are no seat limits. Mailbox access in this build is
-          shared across the admin console.
-        </p>
+        ) : (
+          <>
+            <p className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
+              The inbox <strong>{form.localPart || "address"}@{selectedDomain?.name ?? ""}</strong> is created with the
+              account. No seat limits.
+            </p>
+            <p className="muted" style={{ fontSize: 12, lineHeight: 1.6 }}>
+              Share other inboxes with this person from the Mailboxes page.
+            </p>
+          </>
+        )}
       </Modal>
 
       <Modal
