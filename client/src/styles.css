@@ -1459,6 +1459,18 @@ textarea {
   display: block;
 }
 
+.avatar:has(.avatar-img) {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* The globe on a domain card is white; without a fill it sat invisible
+   on the card background, leaving an empty gap before the domain name. */
+.domain-head .msg-avatar {
+  background: #2563eb;
+  color: #fff;
+}
+
 .admin-nav-brand {
   display: flex;
   align-items: center;
