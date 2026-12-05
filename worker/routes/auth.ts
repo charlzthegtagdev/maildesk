@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { createSession, currentUser, destroySession, requireAuth, setupRequired } from "../auth";
-import { hashPassword, verifyPassword } from "../crypto";
-import { getSetting, getUserById, logActivity, publicUser } from "../db";
+import { CloudflareError, listZones, resolveCfToken } from "../cloudflare";
+import { encryptSecret, hashPassword, verifyPassword } from "../crypto";
+import { getSetting, getUserById, logActivity, publicUser, putSetting } from "../db";
 import { isEmail, normalizeAddress } from "../utils";
 import type { Env, UserRow } from "../types";
 
@@ -10,13 +11,77 @@ type App = { Bindings: Env; Variables: { user: UserRow } };
 
 export const authRoutes = new Hono<App>();
 
+function normalizeSafeWord(value: unknown): string {
+  return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 authRoutes.get("/state", async (c) => {
   const user = await currentUser(c, c.env.DB);
+  const { token, source } = await resolveCfToken(c.env);
   return c.json({
     setupRequired: await setupRequired(c.env.DB),
     user: user ? publicUser(user) : null,
     appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Maildesk",
+    onboarding: {
+      tokenReady: Boolean(token),
+      tokenSource: source,
+      safeWordReady: Boolean(await getSetting(c.env.DB, "safe_word_hash")),
+      secretReady: Boolean(c.env.SECRET_KEY),
+    },
   });
+});
+
+/* -------------------------------------------------------------- onboarding */
+
+/** Step 1 of first-run setup: verify and store the Cloudflare API token. */
+authRoutes.post("/onboarding/token", async (c) => {
+  if (!(await setupRequired(c.env.DB))) {
+    throw new HTTPException(400, { message: "This instance is already set up" });
+  }
+  if (!c.env.SECRET_KEY) {
+    throw new HTTPException(400, {
+      message: "Add a SECRET_KEY Worker secret first so the API token can be encrypted at rest.",
+    });
+  }
+
+  const body = await c.req.json<{ token?: string }>();
+  const token = String(body.token ?? "").trim();
+  if (!token) throw new HTTPException(400, { message: "Paste a Cloudflare API token" });
+
+  try {
+    const zones = await listZones(token);
+    await putSetting(c.env.DB, "cf_api_token", await encryptSecret(token, c.env.SECRET_KEY));
+    await logActivity(
+      c.env.DB,
+      "cf.token_saved",
+      `Token stored during onboarding (${zones.length} zones visible)`,
+      null,
+    );
+    return c.json({ ok: true, zones: zones.length });
+  } catch (error) {
+    const message =
+      error instanceof CloudflareError
+        ? `${error.message}. Check that the token has Zone Read, DNS Edit and Email Routing Edit.`
+        : error instanceof Error
+          ? error.message
+          : "Cloudflare rejected the token";
+    throw new HTTPException(400, { message });
+  }
+});
+
+/** Step 2: the recovery safe word used when the owner forgets their password. */
+authRoutes.post("/onboarding/safe-word", async (c) => {
+  if (!(await setupRequired(c.env.DB))) {
+    throw new HTTPException(400, { message: "This instance is already set up" });
+  }
+  const body = await c.req.json<{ safeWord?: string }>();
+  const word = normalizeSafeWord(body.safeWord);
+  if (word.length < 6) throw new HTTPException(400, { message: "Use at least 6 characters for the safe word" });
+  if (word.length > 120) throw new HTTPException(400, { message: "Keep the safe word under 120 characters" });
+
+  await putSetting(c.env.DB, "safe_word_hash", await hashPassword(word));
+  await logActivity(c.env.DB, "account.safe_word", "Recovery safe word set during onboarding", null);
+  return c.json({ ok: true });
 });
 
 authRoutes.post("/setup", async (c) => {
@@ -32,6 +97,14 @@ authRoutes.post("/setup", async (c) => {
   if (!isEmail(email)) throw new HTTPException(400, { message: "Enter a valid email address" });
   if (password.length < 8) throw new HTTPException(400, { message: "Use at least 8 characters for the password" });
 
+  const { token } = await resolveCfToken(c.env);
+  if (!token) {
+    throw new HTTPException(400, { message: "Connect your Cloudflare API token before creating the account" });
+  }
+  if (!(await getSetting(c.env.DB, "safe_word_hash"))) {
+    throw new HTTPException(400, { message: "Set your recovery safe word before creating the account" });
+  }
+
   const id = `usr_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
   await c.env.DB.prepare(
     "INSERT INTO users (id, email, name, password_hash, role, disabled, created_at) VALUES (?, ?, ?, ?, 'owner', 0, ?)",
@@ -44,6 +117,47 @@ authRoutes.post("/setup", async (c) => {
 
   const user = (await getUserById(c.env.DB, id))!;
   return c.json({ user: publicUser(user) }, 201);
+});
+
+/** Password recovery with the safe word. No email provider required. */
+authRoutes.post("/recover", async (c) => {
+  const body = await c.req.json<{ email?: string; safeWord?: string; newPassword?: string }>();
+  const email = normalizeAddress(body.email);
+  const safeWord = normalizeSafeWord(body.safeWord);
+  const newPassword = String(body.newPassword ?? "");
+
+  if (!isEmail(email)) throw new HTTPException(400, { message: "Enter the email on the account" });
+  if (!safeWord) throw new HTTPException(400, { message: "Enter your recovery safe word" });
+  if (newPassword.length < 8) {
+    throw new HTTPException(400, { message: "Use at least 8 characters for the new password" });
+  }
+
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const attempts = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM activity WHERE action = 'account.recover_failed' AND actor = ? AND at > ?",
+  )
+    .bind(email, since)
+    .first<{ n: number }>();
+  if ((attempts?.n ?? 0) >= 10) {
+    throw new HTTPException(429, { message: "Too many attempts. Try again in 15 minutes." });
+  }
+
+  const stored = await getSetting(c.env.DB, "safe_word_hash");
+  const wordOk = stored ? await verifyPassword(safeWord, stored) : false;
+  const user = wordOk ? await c.env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<UserRow>() : null;
+
+  if (!wordOk || !user) {
+    await logActivity(c.env.DB, "account.recover_failed", `Recovery failed for ${email}`, email, "warn");
+    throw new HTTPException(401, { message: "Email or safe word is incorrect" });
+  }
+
+  await c.env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+    .bind(await hashPassword(newPassword), user.id)
+    .run();
+  await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id).run();
+  await logActivity(c.env.DB, "account.recover", `${email} reset their password with the safe word`, email);
+
+  return c.json({ ok: true });
 });
 
 authRoutes.post("/login", async (c) => {

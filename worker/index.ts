@@ -68,7 +68,7 @@ app.onError((error, c) => {
 
 export default {
   fetch: app.fetch,
-  async email(message: ForwardableEmailMessage, env: Env) {
-    await handleInbound(message, env);
+  async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext) {
+    await handleInbound(message, env, ctx);
   },
 } satisfies ExportedHandler<Env>;

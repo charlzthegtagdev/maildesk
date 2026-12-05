@@ -502,6 +502,9 @@ function SettingsPage({ user }: { user: Me }) {
   const [name, setName] = useState(user.name);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [autoEnabled, setAutoEnabled] = useState(false);
+  const [autoSubject, setAutoSubject] = useState("");
+  const [autoMessage, setAutoMessage] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -509,6 +512,9 @@ function SettingsPage({ user }: { user: Me }) {
       setSettings(data);
       setWorkerName(data.workerName);
       setAppName(data.appName);
+      setAutoEnabled(data.autoReply.enabled);
+      setAutoSubject(data.autoReply.subject);
+      setAutoMessage(data.autoReply.message);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not load settings");
     }
@@ -528,6 +534,23 @@ function SettingsPage({ user }: { user: Me }) {
       await load();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAutoReply(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await apiPut("/api/settings", {
+        autoReply: { enabled: autoEnabled, subject: autoSubject, message: autoMessage },
+      });
+      toast("Auto-reply saved", "success");
+      await load();
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Could not save the auto-reply");
     } finally {
       setBusy(false);
     }
@@ -588,7 +611,9 @@ function SettingsPage({ user }: { user: Me }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">Settings</h1>
-          <p className="page-sub">Cloudflare API access, the Worker that receives mail, and your administrator account.</p>
+          <p className="page-sub">
+            Cloudflare API access, the Worker that receives mail, auto-reply and your administrator account.
+          </p>
         </div>
       </div>
       <InlineError>{error}</InlineError>
@@ -683,6 +708,53 @@ function SettingsPage({ user }: { user: Me }) {
                   subdomains) → <strong>{settings.workerName}</strong> → D1 + R2. No SMTP server needed for receiving.
                 </span>
               </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <span className="panel-title">Auto-reply</span>
+              {autoEnabled ? <Badge tone="green">On</Badge> : <Badge tone="neutral">Off</Badge>}
+            </div>
+            <div className="panel-body">
+              <p className="muted" style={{ fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>
+                Replies to inbound mail through your default SMTP account, at most once per sender every 24 hours.
+                Automated, bulk and mailing-list messages are ignored.
+              </p>
+              {!settings.autoReply.sendingReady ? (
+                <div className="notice">
+                  <Icon name="alert" size={18} />
+                  <span>Connect an SMTP sending account first — auto-replies need a sender.</span>
+                </div>
+              ) : null}
+              <form onSubmit={saveAutoReply}>
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={autoEnabled}
+                    onChange={(event) => setAutoEnabled(event.target.checked)}
+                  />
+                  <span>Send auto-replies</span>
+                </label>
+                <Field label="Subject" hint="Leave blank to reply with “Re: original subject”.">
+                  <input
+                    value={autoSubject}
+                    onChange={(event) => setAutoSubject(event.target.value)}
+                    placeholder="Out of office"
+                  />
+                </Field>
+                <Field label="Message" hint="Plain text. The sender's original subject is used when no subject is set.">
+                  <textarea
+                    value={autoMessage}
+                    onChange={(event) => setAutoMessage(event.target.value)}
+                    rows={5}
+                    placeholder="Thanks for your email — I'll get back to you soon."
+                  />
+                </Field>
+                <Button type="submit" variant="primary" loading={busy}>
+                  Save auto-reply
+                </Button>
+              </form>
             </div>
           </section>
         </div>

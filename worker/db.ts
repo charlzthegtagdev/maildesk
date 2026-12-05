@@ -119,6 +119,12 @@ const DDL: string[] = [
     value TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS auto_replies (
+    mailbox_id TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (mailbox_id, sender)
+  )`,
   `CREATE TABLE IF NOT EXISTS activity (
     id TEXT PRIMARY KEY,
     at TEXT NOT NULL,

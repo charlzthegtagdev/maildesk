@@ -13,6 +13,8 @@ export interface OutgoingMail {
   html?: string | null;
   inReplyTo?: string | null;
   references?: string[];
+  /** Extra headers, e.g. Auto-Submitted for out-of-office replies. */
+  headers?: Record<string, string>;
 }
 
 const encoder = new TextEncoder();
@@ -68,6 +70,10 @@ export function buildMime(mail: OutgoingMail): { raw: string; messageId: string;
   }
   headers.push("MIME-Version: 1.0");
   headers.push("X-Mailer: Maildesk");
+  for (const [name, value] of Object.entries(mail.headers ?? {})) {
+    if (!/^[A-Za-z0-9-]+$/.test(name)) continue;
+    headers.push(`${name}: ${String(value).replace(/[\r\n]+/g, " ").trim()}`);
+  }
 
   let body: string;
   if (mail.html && mail.html.trim()) {

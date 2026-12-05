@@ -93,7 +93,13 @@ npm run build
 npx wrangler deploy
 ```
 
-Open `https://<worker>.<your-subdomain>.workers.dev`, create the owner account, then connect a domain.
+Open `https://<worker>.<your-subdomain>.workers.dev` and complete the three onboarding steps:
+
+1. **Cloudflare API token** — verified against your zones and stored encrypted. The owner account cannot be created until this step succeeds.
+2. **Recovery safe word** — hashed with PBKDF2; used with your email to reset a forgotten password.
+3. **Owner account** — name, email and password.
+
+Only then does the mail app open. Add domains from **Admin console → Domains**.
 
 The database schema is created automatically on the first API request — there is no migration step.
 
@@ -152,15 +158,11 @@ subdomain, add the subdomain once in the dashboard (it writes the same records M
 Deleting a domain in Maildesk removes its mailboxes, aliases and stored mail, but leaves Email Routing enabled in
 Cloudflare (turn it off in the dashboard if you are done with the domain).
 
-### Manual fallback (no API token)
+### Why the token is mandatory
 
-You can still use Maildesk without a token:
-
-1. In Cloudflare → Email Routing, enable routing for the domain and add the MX/SPF records.
-2. Add a catch-all rule with action **Send to a Worker → your Worker name**.
-3. Create a domain row in Maildesk with the same name (status can be set to active/disabled locally).
-
-Mailboxes will show `routing: pending`; inbound delivery still works on apex domains because of the catch-all.
+First-run onboarding will not create the owner account until a Cloudflare API token has been verified, because receiving
+mail depends on Email Routing being provisioned. There is no tokenless setup path. If you remove the token later, existing
+routing keeps delivering mail, but new domains, subdomains and subdomain mailboxes cannot be provisioned.
 
 ---
 
@@ -192,6 +194,24 @@ Rules that matter:
 
 ---
 
+## Auto-reply
+
+**Admin console → Settings → Auto-reply.** One instance-wide reply, sent through your default SMTP account:
+
+- at most once per sender per mailbox every 24 hours (`auto_replies` table),
+- skipped for automated mail (`Auto-Submitted`, `Precedence: bulk/list`), mailing lists (`List-Id`, `List-Unsubscribe`)
+  and mail sent from the mailbox itself,
+- sent from the mailbox address with `Auto-Submitted: auto-replied`, so other servers do not answer it back.
+
+Leave the subject blank to reply with `Re: <original subject>`. If your provider rejects the mailbox address as a sender,
+verify that domain with the provider or use an address it allows.
+
+## Forgot password
+
+The sign-in screen has **Forgot your password?** — email, recovery safe word and a new password. The safe word is compared
+case-insensitively, all sessions are revoked after a reset, and ten failed attempts per email in 15 minutes are refused.
+There is no email-based reset, because Maildesk can recover without a sending provider.
+
 ## Mailbox behaviour
 
 - **Apex domains:** one catch-all rule covers every address. You can point the catch-all at a specific mailbox in the
@@ -206,7 +226,8 @@ Rules that matter:
 
 ## Data and security
 
-- Passwords: PBKDF2-SHA256, 210k iterations, per-user salt.
+- Passwords: PBKDF2-SHA256, 100,000 iterations (the WebCrypto cap in Workers), per-user salt.
+- Recovery safe word: only a PBKDF2 hash of the normalized phrase is stored; it is never returned to the browser.
 - Sessions: random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie; only its SHA-256 hash is stored in D1.
 - SMTP passwords and the Cloudflare token: AES-GCM at rest, key derived from `SECRET_KEY`.
 - Mutating API calls reject cross-origin `Origin` headers (CSRF guard).
@@ -221,7 +242,7 @@ use webmail but cannot open the admin console. Per-user mailbox isolation and IM
 ## Scope
 
 Included: receiving via Email Routing, webmail, unlimited users/domains/mailboxes, subdomains, aliases, catch-all,
-SMTP sending, provider tests, activity log, Cloudflare provisioning.
+SMTP sending, provider tests, instance auto-reply, safe-word password recovery, activity log, Cloudflare provisioning.
 
 Not included: IMAP/POP/JMAP, calendar/contacts, outbound attachments, scheduled send, spam scoring beyond what Cloudflare
 does, multi-tenant isolation, custom-domain SSL automation.
@@ -234,7 +255,9 @@ does, multi-tenant isolation, custom-domain SSL automation.
 | --- | --- | --- |
 | `GET` | `/api/health` | Liveness |
 | `GET` | `/api/auth/state` | Setup required + current user |
+| `POST` | `/api/auth/onboarding/token` · `/safe-word` | First-run steps 1 and 2 (only before setup) |
 | `POST` | `/api/auth/setup`, `/api/auth/login`, `/api/auth/logout` | Auth |
+| `POST` | `/api/auth/recover` | Reset a password with the safe word |
 | `GET` | `/api/overview` | Dashboard counters, 7-day volume, activity |
 | `GET` | `/api/cf/zones` | Zones the token can see |
 | `POST` | `/api/domains` | Add apex or subdomain (provisions Cloudflare) |
@@ -250,7 +273,8 @@ does, multi-tenant isolation, custom-domain SSL automation.
 | `POST` | `/api/messages/bulk` | read · unread · star · trash · archive · delete |
 | `POST` | `/api/messages/send` | Send over SMTP and store in Sent |
 | `GET` | `/api/folders` | Counts + mailbox navigation |
-| `GET` | `/api/settings` · `PUT /api/settings/cf-token` | Instance settings, token |
+| `GET/PUT` | `/api/settings` | Instance settings, Worker name, auto-reply |
+| `PUT/DELETE` | `/api/settings/cf-token` | Store or remove the Cloudflare token |
 | `POST` | `/api/dev/inbound` | Store a simulated inbound message |
 
 ---
@@ -267,3 +291,5 @@ does, multi-tenant isolation, custom-domain SSL automation.
 | `SMTP test failed` | Wrong port/TLS pair (465 vs 587), wrong credentials, provider requires a verified From |
 | Sending works but lands in spam | Configure the provider's SPF/DKIM/DMARC for the sending domain |
 | `SECRET_KEY is not configured` | `npx wrangler secret put SECRET_KEY` (and `.dev.vars` locally) |
+| Reset password returns 401 | Safe word is case-insensitive but must match; 10 failures in 15 minutes returns 429 |
+| Auto-reply not sending | Needs a default SMTP account, a saved message, and a human sender; only one reply per sender per 24h |

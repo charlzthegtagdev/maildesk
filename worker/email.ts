@@ -1,4 +1,5 @@
 import PostalMime from "postal-mime";
+import { maybeAutoReply } from "./autoreply";
 import { ensureSchema, logActivity } from "./db";
 import { htmlToText, normalizeAddress, nowIso, randomId, snippetOf, splitAddress } from "./utils";
 import type { AliasRow, DomainRow, Env, MailboxRow, MessageRow } from "./types";
@@ -52,7 +53,11 @@ async function resolveRecipient(
   return { mailbox, domain };
 }
 
-export async function handleInbound(message: ForwardableEmailMessage, env: Env): Promise<void> {
+export async function handleInbound(
+  message: ForwardableEmailMessage,
+  env: Env,
+  ctx?: ExecutionContext,
+): Promise<void> {
   await ensureSchema(env.DB);
 
   const recipient = normalizeAddress(message.to);
@@ -157,6 +162,14 @@ export async function handleInbound(message: ForwardableEmailMessage, env: Env):
       `${recipient}: ${subject}`,
       fromAddress || message.from,
     );
+
+    const autoReply = maybeAutoReply(env, mailbox, domain, {
+      from: fromAddress,
+      subject,
+      headers: parsed.headers ?? [],
+    });
+    if (ctx?.waitUntil) ctx.waitUntil(autoReply);
+    else await autoReply;
   } catch (error) {
     await logActivity(
       env.DB,

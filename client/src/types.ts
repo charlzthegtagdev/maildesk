@@ -201,6 +201,19 @@ export interface Settings {
     tokenHint: string | null;
     storedInApp: boolean;
   };
+  autoReply: {
+    enabled: boolean;
+    subject: string;
+    message: string;
+    sendingReady: boolean;
+  };
+}
+
+export interface OnboardingState {
+  tokenReady: boolean;
+  tokenSource: "env" | "dashboard" | null;
+  safeWordReady: boolean;
+  secretReady: boolean;
 }
 
 export interface CfZone {

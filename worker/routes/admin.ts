@@ -947,8 +947,9 @@ adminRoutes.delete("/smtp/:id", async (c) => {
 adminRoutes.get("/settings", async (c) => {
   const { source, token } = await resolveCfToken(c.env);
   const tokenStored = await getSetting(c.env.DB, "cf_api_token");
+  const smtp = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM smtp_accounts").first<{ n: number }>();
   return c.json({
-    appName: c.env.APP_NAME || "Maildesk",
+    appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Maildesk",
     workerName: await workerNameFor(c.env),
     secretReady: Boolean(c.env.SECRET_KEY),
     cf: {
@@ -957,11 +958,21 @@ adminRoutes.get("/settings", async (c) => {
       tokenHint: token ? `••••${token.slice(-4)}` : null,
       storedInApp: Boolean(tokenStored),
     },
+    autoReply: {
+      enabled: (await getSetting(c.env.DB, "auto_reply_enabled")) === "1",
+      subject: (await getSetting(c.env.DB, "auto_reply_subject")) ?? "",
+      message: (await getSetting(c.env.DB, "auto_reply_message")) ?? "",
+      sendingReady: Boolean(smtp?.n) && Boolean(c.env.SECRET_KEY),
+    },
   });
 });
 
 adminRoutes.put("/settings", async (c) => {
-  const body = await c.req.json<{ appName?: string; workerName?: string }>();
+  const body = await c.req.json<{
+    appName?: string;
+    workerName?: string;
+    autoReply?: { enabled?: boolean; subject?: string; message?: string };
+  }>();
   if (body.appName !== undefined) {
     const name = clampString(body.appName, 60).trim();
     if (name) await putSetting(c.env.DB, "app_name", name);
@@ -970,6 +981,23 @@ adminRoutes.put("/settings", async (c) => {
     const worker = clampString(body.workerName, 120).trim();
     if (!worker) throw new HTTPException(400, { message: "Worker name cannot be empty" });
     await putSetting(c.env.DB, "worker_name", worker);
+  }
+  if (body.autoReply !== undefined) {
+    const enabled = Boolean(body.autoReply.enabled);
+    const subject = clampString(body.autoReply.subject, 200).trim();
+    const message = clampString(body.autoReply.message, 5000).trim();
+    if (enabled && !message) {
+      throw new HTTPException(400, { message: "Write the auto-reply message before enabling it" });
+    }
+    await putSetting(c.env.DB, "auto_reply_enabled", enabled ? "1" : "0");
+    await putSetting(c.env.DB, "auto_reply_subject", subject);
+    await putSetting(c.env.DB, "auto_reply_message", message);
+    await logActivity(
+      c.env.DB,
+      "settings.auto_reply",
+      enabled ? "Auto-reply enabled" : "Auto-reply disabled",
+      c.get("user").email,
+    );
   }
   return c.json({ ok: true, workerName: await workerNameFor(c.env) });
 });
