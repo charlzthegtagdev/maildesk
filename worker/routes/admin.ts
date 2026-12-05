@@ -692,7 +692,7 @@ adminRoutes.delete("/aliases/:id", async (c) => {
 
 adminRoutes.get("/users", async (c) => {
   const rows = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.role, u.disabled, u.created_at, u.last_login_at,
+    `SELECT u.id, u.email, u.name, u.role, u.disabled, u.must_change_password, u.created_at, u.last_login_at,
        (SELECT COUNT(*) FROM mailboxes mb WHERE mb.user_id = u.id) AS mailbox_count
      FROM users u ORDER BY u.created_at`,
   ).all<UserRow & { mailbox_count: number }>();
@@ -707,6 +707,7 @@ adminRoutes.post("/users", async (c) => {
     domainId?: string;
     localPart?: string;
     quotaMb?: number | string | null;
+    requirePasswordChange?: boolean;
   }>();
 
   const name = clampString(body.name, 120).trim();
@@ -737,9 +738,9 @@ adminRoutes.post("/users", async (c) => {
   const role = body.role === "owner" || body.role === "admin" ? body.role : "member";
   const id = randomId("usr");
   await c.env.DB.prepare(
-    "INSERT INTO users (id, email, name, password_hash, role, disabled, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
+    "INSERT INTO users (id, email, name, password_hash, role, disabled, must_change_password, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
   )
-    .bind(id, email, name, await hashPassword(password), role, nowIso())
+    .bind(id, email, name, await hashPassword(password), role, body.requirePasswordChange ? 1 : 0, nowIso())
     .run();
 
   // The user's address on the verified domain is their inbox.
@@ -772,7 +773,13 @@ adminRoutes.post("/users", async (c) => {
 
 adminRoutes.patch("/users/:id", async (c) => {
   const id = c.req.param("id");
-  const body = await c.req.json<{ name?: string; role?: string; disabled?: boolean; password?: string }>();
+  const body = await c.req.json<{
+    name?: string;
+    role?: string;
+    disabled?: boolean;
+    password?: string;
+    requirePasswordChange?: boolean;
+  }>();
   const target = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first<UserRow>();
   if (!target) throw new HTTPException(404, { message: "User not found" });
 
@@ -801,6 +808,12 @@ adminRoutes.patch("/users/:id", async (c) => {
       .bind(await hashPassword(String(body.password)), id)
       .run();
     await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id).run();
+  }
+
+  if (body.requirePasswordChange !== undefined) {
+    await c.env.DB.prepare("UPDATE users SET must_change_password = ? WHERE id = ?")
+      .bind(body.requirePasswordChange ? 1 : 0, id)
+      .run();
   }
 
   const updated = await c.env.DB.prepare("SELECT id, email, name, role, disabled, created_at FROM users WHERE id = ?")

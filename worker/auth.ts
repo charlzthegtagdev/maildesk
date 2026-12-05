@@ -65,6 +65,9 @@ export async function requireAuth(
 ): Promise<void> {
   const user = await currentUser(c, c.env.DB);
   if (!user) throw new HTTPException(401, { message: "Sign in to continue" });
+  if (user.must_change_password) {
+    throw new HTTPException(403, { message: "Choose a new password before continuing" });
+  }
   c.set("user", user);
   await next();
 }

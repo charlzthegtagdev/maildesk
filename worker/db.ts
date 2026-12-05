@@ -12,6 +12,7 @@ const DDL: string[] = [
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'member',
     disabled INTEGER NOT NULL DEFAULT 0,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     last_login_at TEXT
   )`,
@@ -150,6 +151,11 @@ const DDL: string[] = [
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unique ON messages (mailbox_id, message_id) WHERE message_id IS NOT NULL`,
 ];
 
+/** Columns added after the first release; each fails harmlessly when it already exists. */
+const MIGRATIONS: string[] = [
+  "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0",
+];
+
 let schemaReady: Promise<void> | null = null;
 
 export function ensureSchema(db: D1Database): Promise<void> {
@@ -157,6 +163,14 @@ export function ensureSchema(db: D1Database): Promise<void> {
     schemaReady = (async () => {
       const statements = DDL.map((sql) => db.prepare(sql));
       await db.batch(statements);
+
+      for (const sql of MIGRATIONS) {
+        try {
+          await db.prepare(sql).run();
+        } catch {
+          // Column already exists.
+        }
+      }
     })().catch((error) => {
       schemaReady = null;
       throw error;
@@ -194,7 +208,13 @@ export async function getUserById(db: D1Database, id: string): Promise<UserRow |
 }
 
 export function publicUser(user: UserRow): AuthUser {
-  return { id: user.id, email: user.email, name: user.name, role: user.role };
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    mustChangePassword: Boolean(user.must_change_password),
+  };
 }
 
 export async function countUsers(db: D1Database): Promise<number> {

@@ -30,8 +30,15 @@ export function UsersPage() {
     role: "member",
     domainId: "",
     localPart: "",
+    requirePasswordChange: false,
   });
-  const [editForm, setEditForm] = useState({ name: "", role: "member", disabled: false, password: "" });
+  const [editForm, setEditForm] = useState({
+    name: "",
+    role: "member",
+    disabled: false,
+    password: "",
+    requirePasswordChange: false,
+  });
 
   const load = useCallback(async () => {
     try {
@@ -68,6 +75,7 @@ export function UsersPage() {
       role: "member",
       domainId: verifiedDomains[0]?.id ?? "",
       localPart: "",
+      requirePasswordChange: false,
     });
     setModalError("");
     setCreateOpen(true);
@@ -85,6 +93,7 @@ export function UsersPage() {
           role: form.role,
           domainId: form.domainId,
           localPart: form.localPart,
+          requirePasswordChange: form.requirePasswordChange,
         },
       );
       if (data.warning) toast(data.warning, "info");
@@ -100,7 +109,13 @@ export function UsersPage() {
 
   function startEdit(user: User) {
     setEditing(user);
-    setEditForm({ name: user.name, role: user.role, disabled: Boolean(user.disabled), password: "" });
+    setEditForm({
+      name: user.name,
+      role: user.role,
+      disabled: Boolean(user.disabled),
+      password: "",
+      requirePasswordChange: Boolean(user.must_change_password),
+    });
     setAliasDraft({
       localPart: "",
       domainId: verifiedDomains.find((domain) => user.email.endsWith(`@${domain.name}`))?.id ?? verifiedDomains[0]?.id ?? "",
@@ -143,6 +158,7 @@ export function UsersPage() {
         name: editForm.name,
         role: editForm.role,
         disabled: editForm.disabled,
+        requirePasswordChange: editForm.requirePasswordChange,
         ...(editForm.password ? { password: editForm.password } : {}),
       });
       toast("User updated", "success");
@@ -300,6 +316,14 @@ export function UsersPage() {
             <option value="owner">Owner</option>
           </select>
         </Field>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={form.requirePasswordChange}
+            onChange={(event) => setForm({ ...form, requirePasswordChange: event.target.checked })}
+          />
+          Ask them to choose a new password on first sign-in
+        </label>
         {verifiedDomains.length === 0 ? (
           <div className="notice">
             <Icon name="globe" size={18} />
@@ -368,6 +392,14 @@ export function UsersPage() {
             onChange={(event) => setEditForm({ ...editForm, disabled: event.target.checked })}
           />
           Disable this account
+        </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={editForm.requirePasswordChange}
+            onChange={(event) => setEditForm({ ...editForm, requirePasswordChange: event.target.checked })}
+          />
+          Ask them to choose a new password on next sign-in
         </label>
         <Field label="Email aliases" hint="Extra addresses that also deliver into this user's inbox.">
           <div className="alias-list">

@@ -190,6 +190,37 @@ authRoutes.post("/login", async (c) => {
   return c.json({ user: publicUser(user) });
 });
 
+/** Change your own password; also clears the first-sign-in requirement. */
+authRoutes.post("/password", async (c) => {
+  const user = await currentUser(c, c.env.DB);
+  if (!user) throw new HTTPException(401, { message: "Sign in to continue" });
+
+  const body = await c.req.json<{ currentPassword?: string; newPassword?: string }>();
+  const newPassword = String(body.newPassword ?? "");
+  if (newPassword.length < 8) throw new HTTPException(400, { message: "Use at least 8 characters for the new password" });
+
+  if (!user.must_change_password) {
+    const currentPassword = String(body.currentPassword ?? "");
+    if (!(await verifyPassword(currentPassword, user.password_hash))) {
+      throw new HTTPException(401, { message: "Current password is incorrect" });
+    }
+    if (currentPassword === newPassword) {
+      throw new HTTPException(400, { message: "Choose a password you have not used here before" });
+    }
+  }
+
+  await c.env.DB.prepare("UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?")
+    .bind(await hashPassword(newPassword), user.id)
+    .run();
+  // Sign out other devices, then keep this one signed in.
+  await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id).run();
+  await createSession(c, c.env.DB, user.id);
+  await logActivity(c.env.DB, "account.password", `${user.email} changed their password`, user.email);
+
+  const updated = (await getUserById(c.env.DB, user.id))!;
+  return c.json({ user: publicUser(updated) });
+});
+
 authRoutes.post("/logout", async (c) => {
   await destroySession(c, c.env.DB);
   return c.json({ ok: true });

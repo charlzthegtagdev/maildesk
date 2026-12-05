@@ -246,6 +246,77 @@ export function LoginScreen({ appName, onDone }: { appName: string; onDone: (use
   );
 }
 
+/** Shown when an admin created the account with a temporary password. */
+export function PasswordChangeScreen({
+  appName,
+  user,
+  onDone,
+}: {
+  appName: string;
+  user: Me;
+  onDone: (user: Me) => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    if (password !== confirm) {
+      setError("The passwords do not match");
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = await apiPost<{ user: Me }>("/api/auth/password", { newPassword: password });
+      onDone(data.user);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Could not save the password");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Shell appName={appName}>
+      <form className="auth-card" onSubmit={submit}>
+        <h1>Choose your password</h1>
+        <p className="auth-sub">
+          An admin set up {user.email} with a temporary password. Pick your own to carry on.
+        </p>
+        <InlineError>{error}</InlineError>
+        <Field label="New password" hint="At least 8 characters." htmlFor="first-password">
+          <input
+            id="first-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            minLength={8}
+            required
+          />
+        </Field>
+        <Field label="Confirm new password" htmlFor="first-confirm">
+          <input
+            id="first-confirm"
+            type="password"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+            minLength={8}
+            required
+          />
+        </Field>
+        <Button type="submit" variant="primary" loading={busy}>
+          Save and continue
+        </Button>
+      </form>
+    </Shell>
+  );
+}
+
 const STEP_LABELS = ["Cloudflare", "Safe word", "Account"];
 
 export function SetupScreen({ appName, onDone }: { appName: string; onDone: (user: Me) => void }) {

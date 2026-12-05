@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiGet } from "./api";
-import { LoginScreen, SetupScreen } from "./Auth";
+import { LoginScreen, PasswordChangeScreen, SetupScreen } from "./Auth";
 import { AdminApp } from "./admin/AdminApp";
 import { Icon } from "./icons";
 import { MailApp } from "./mail/MailApp";
@@ -125,9 +125,21 @@ export function App() {
     );
   }
 
+  if (state.user.mustChangePassword) {
+    return (
+      <ToastProvider>
+        <PasswordChangeScreen
+          appName={state.appName}
+          user={state.user}
+          onDone={(user) => setState((current) => ({ ...current, user }))}
+        />
+      </ToastProvider>
+    );
+  }
+
   return (
     <ToastProvider>
-      {route.startsWith("/admin") ? (
+      {route.startsWith("/admin") && state.user.role !== "member" ? (
         <AdminApp
           user={state.user}
           appName={state.appName}

@@ -20,11 +20,15 @@ export interface UserRow {
   password_hash: string;
   role: Role;
   disabled: number;
+  /** Set when an admin created the account with a temporary password. */
+  must_change_password: number;
   created_at: string;
   last_login_at: string | null;
 }
 
-export type AuthUser = Pick<UserRow, "id" | "email" | "name" | "role">;
+export type AuthUser = Pick<UserRow, "id" | "email" | "name" | "role"> & {
+  mustChangePassword?: boolean;
+};
 
 export interface DomainRow {
   id: string;

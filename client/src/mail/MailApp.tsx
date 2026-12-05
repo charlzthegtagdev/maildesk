@@ -273,6 +273,7 @@ export function MailApp({
   }
 
   const identity = options?.identities.find((item) => item.id === compose?.identityId) ?? options?.identities[0];
+  const isAdmin = user.role !== "member";
   const folderLabel = FOLDERS.find((item) => item.key === folder)?.label ?? "Inbox";
   const activeMailbox = mailboxes.find((item) => item.id === mailboxFilter);
   const unreadTotal = counts?.inbox ?? 0;
@@ -302,9 +303,11 @@ export function MailApp({
           </div>
         </div>
         <div className="topbar-right">
-          <Button variant="ghost" icon="shield" onClick={onOpenAdmin}>
-            <span className="admin-label">Admin</span>
-          </Button>
+          {isAdmin ? (
+            <Button variant="ghost" icon="shield" onClick={onOpenAdmin}>
+              <span className="admin-label">Admin</span>
+            </Button>
+          ) : null}
           <div className="menu-wrap" ref={menuRef}>
             <button
               className="avatar"
@@ -320,9 +323,11 @@ export function MailApp({
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </div>
-                <button className="menu-item" onClick={onOpenAdmin}>
-                  <Icon name="shield" size={18} /> Admin console
-                </button>
+                {isAdmin ? (
+                  <button className="menu-item" onClick={onOpenAdmin}>
+                    <Icon name="shield" size={18} /> Admin console
+                  </button>
+                ) : null}
                 <button className="menu-item" onClick={onSignOut}>
                   <Icon name="logout" size={18} /> Sign out
                 </button>
@@ -338,9 +343,11 @@ export function MailApp({
           <button className="rail-btn active" title="Mail" aria-label="Mail">
             <Icon name="mail" size={22} />
           </button>
-          <button className="rail-btn" title="Admin console" aria-label="Admin console" onClick={onOpenAdmin}>
-            <Icon name="shield" size={22} />
-          </button>
+          {isAdmin ? (
+            <button className="rail-btn" title="Admin console" aria-label="Admin console" onClick={onOpenAdmin}>
+              <Icon name="shield" size={22} />
+            </button>
+          ) : null}
           <button
             className="rail-btn"
             title="Mailboxes"
@@ -354,12 +361,16 @@ export function MailApp({
             <Icon name="at" size={22} />
           </button>
           <div className="rail-divider" />
-          <button className="rail-btn" title="Users" aria-label="Users" onClick={onOpenAdmin}>
-            <Icon name="users" size={22} />
-          </button>
-          <button className="rail-btn" title="Domains" aria-label="Domains" onClick={onOpenAdmin}>
-            <Icon name="globe" size={22} />
-          </button>
+          {isAdmin ? (
+            <>
+              <button className="rail-btn" title="Users" aria-label="Users" onClick={onOpenAdmin}>
+                <Icon name="users" size={22} />
+              </button>
+              <button className="rail-btn" title="Domains" aria-label="Domains" onClick={onOpenAdmin}>
+                <Icon name="globe" size={22} />
+              </button>
+            </>
+          ) : null}
         </nav>
 
         <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>

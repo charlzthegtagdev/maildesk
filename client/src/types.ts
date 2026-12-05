@@ -5,6 +5,7 @@ export interface Me {
   email: string;
   name: string;
   role: Role;
+  mustChangePassword?: boolean;
 }
 
 export interface DnsRecord {
@@ -63,6 +64,7 @@ export interface User {
   name: string;
   role: Role;
   disabled: number;
+  must_change_password?: number;
   created_at: string;
   last_login_at?: string | null;
   mailbox_count?: number;
