@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { apiGet } from "./api";
 import { LoginScreen, SetupScreen } from "./Auth";
 import { AdminApp } from "./admin/AdminApp";
+import { Icon } from "./icons";
 import { MailApp } from "./mail/MailApp";
-import { Spinner, ToastProvider } from "./ui";
+import { Button, Spinner, ToastProvider } from "./ui";
 import type { Me } from "./types";
 
 interface AuthState {
@@ -11,6 +12,7 @@ interface AuthState {
   setupRequired: boolean;
   user: Me | null;
   appName: string;
+  error: string;
 }
 
 export function App() {
@@ -19,15 +21,20 @@ export function App() {
     setupRequired: false,
     user: null,
     appName: "Maildesk",
+    error: "",
   });
   const [route, setRoute] = useState(window.location.pathname);
 
   const load = useCallback(async () => {
     try {
       const data = await apiGet<{ setupRequired: boolean; user: Me | null; appName: string }>("/api/auth/state");
-      setState({ loading: false, setupRequired: data.setupRequired, user: data.user, appName: data.appName });
-    } catch {
-      setState((current) => ({ ...current, loading: false }));
+      setState({ loading: false, setupRequired: data.setupRequired, user: data.user, appName: data.appName, error: "" });
+    } catch (problem) {
+      setState((current) => ({
+        ...current,
+        loading: false,
+        error: problem instanceof Error ? problem.message : "Could not reach the Maildesk API",
+      }));
     }
   }, []);
 
@@ -57,6 +64,41 @@ export function App() {
       <div className="page-loading">
         <Spinner large />
         <span>Loading Maildesk…</span>
+      </div>
+    );
+  }
+
+  if (state.error) {
+    return (
+      <div className="auth-page">
+        <div className="auth-brand">
+          <span className="brand-mark">
+            <Icon name="logo" size={20} />
+          </span>
+          {state.appName}
+        </div>
+        <div className="auth-card">
+          <h1>Maildesk could not start</h1>
+          <p className="auth-sub">The app loaded, but the API did not answer. Setup and sign-in cannot continue.</p>
+          <div className="inline-error">
+            <Icon name="alert" size={18} />
+            <span>{state.error}</span>
+          </div>
+          <p className="auth-foot">
+            On a fresh deployment this usually means the <code>DB</code> binding is missing or points at a database that
+            does not exist. Create one with <code>wrangler d1 create maildesk</code>, put its id in{" "}
+            <code>wrangler.jsonc</code>, then redeploy. Run <code>wrangler tail</code> for the server-side error.
+          </p>
+          <Button
+            variant="primary"
+            onClick={() => {
+              setState((current) => ({ ...current, loading: true, error: "" }));
+              void load();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
       </div>
     );
   }
