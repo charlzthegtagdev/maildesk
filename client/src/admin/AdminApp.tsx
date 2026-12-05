@@ -116,6 +116,12 @@ export function AdminApp({
 
       <div className="admin-body">
         <nav className="admin-nav" aria-label="Admin sections">
+          <div className="admin-nav-brand">
+            <span className="brand-mark">
+              <Icon name="logo" size={18} />
+            </span>
+            <span>{appName}</span>
+          </div>
           {NAV.map((item) => (
             <button
               key={item.key}

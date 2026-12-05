@@ -22,12 +22,14 @@ export interface UserRow {
   disabled: number;
   /** Set when an admin created the account with a temporary password. */
   must_change_password: number;
+  avatar_key: string | null;
   created_at: string;
   last_login_at: string | null;
 }
 
 export type AuthUser = Pick<UserRow, "id" | "email" | "name" | "role"> & {
   mustChangePassword?: boolean;
+  avatarUrl?: string | null;
 };
 
 export interface DomainRow {

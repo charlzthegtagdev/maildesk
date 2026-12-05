@@ -6,6 +6,7 @@ export interface Me {
   name: string;
   role: Role;
   mustChangePassword?: boolean;
+  avatarUrl?: string | null;
 }
 
 export interface DnsRecord {

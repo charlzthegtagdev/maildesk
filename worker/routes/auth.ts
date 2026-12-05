@@ -213,6 +213,63 @@ authRoutes.post("/password", async (c) => {
   return c.json({ user: publicUser(updated) });
 });
 
+/* ------------------------------------------------------------------ avatars */
+
+const AVATAR_LIMIT_BYTES = 25 * 1024 * 1024;
+
+/** Upload (or replace) your own profile picture. Any image type, up to 25 MB. */
+authRoutes.post("/avatar", async (c) => {
+  const user = await currentUser(c, c.env.DB);
+  if (!user) throw new HTTPException(401, { message: "Sign in to continue" });
+
+  const form = await c.req.formData();
+  const file = form.get("avatar");
+  if (!(file instanceof File)) throw new HTTPException(400, { message: "Choose an image first" });
+  if (!file.type.startsWith("image/")) {
+    throw new HTTPException(400, { message: "That file is not an image. Use a PNG, JPEG, GIF or WebP." });
+  }
+  if (file.size > AVATAR_LIMIT_BYTES) {
+    throw new HTTPException(413, { message: "Profile pictures must be 25 MB or smaller" });
+  }
+
+  const key = `avatars/${user.id}`;
+  const previous = user.avatar_key;
+  await c.env.FILES.put(key, await file.arrayBuffer(), {
+    httpMetadata: { contentType: file.type, cacheControl: "private, max-age=300" },
+  });
+  await c.env.DB.prepare("UPDATE users SET avatar_key = ? WHERE id = ?").bind(key, user.id).run();
+  if (previous && previous !== key) await c.env.FILES.delete(previous).catch(() => undefined);
+
+  const updated = (await getUserById(c.env.DB, user.id))!;
+  return c.json({ user: publicUser(updated) });
+});
+
+authRoutes.delete("/avatar", async (c) => {
+  const user = await currentUser(c, c.env.DB);
+  if (!user) throw new HTTPException(401, { message: "Sign in to continue" });
+  if (user.avatar_key) await c.env.FILES.delete(user.avatar_key).catch(() => undefined);
+  await c.env.DB.prepare("UPDATE users SET avatar_key = NULL WHERE id = ?").bind(user.id).run();
+  const updated = (await getUserById(c.env.DB, user.id))!;
+  return c.json({ user: publicUser(updated) });
+});
+
+/** Served from R2; signed-in readers only, so profile pictures are not public. */
+authRoutes.get("/avatar/:userId", async (c) => {
+  const viewer = await currentUser(c, c.env.DB);
+  if (!viewer) throw new HTTPException(401, { message: "Sign in to continue" });
+  const target = await getUserById(c.env.DB, c.req.param("userId"));
+  if (!target?.avatar_key) throw new HTTPException(404, { message: "No profile picture" });
+
+  const object = await c.env.FILES.get(target.avatar_key);
+  if (!object) throw new HTTPException(404, { message: "No profile picture" });
+  return new Response(object.body, {
+    headers: {
+      "Content-Type": object.httpMetadata?.contentType || "image/png",
+      "Cache-Control": "private, max-age=300",
+    },
+  });
+});
+
 authRoutes.post("/logout", async (c) => {
   await destroySession(c, c.env.DB);
   return c.json({ ok: true });

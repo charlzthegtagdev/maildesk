@@ -41,6 +41,7 @@ export function MailApp({
   appName,
   onSignOut,
   onOpenAdmin,
+  onUserChange,
 }: {
   user: Me;
   appName: string;
@@ -274,6 +275,41 @@ export function MailApp({
 
   const identity = options?.identities.find((item) => item.id === compose?.identityId) ?? options?.identities[0];
   const isAdmin = user.role !== "member";
+  const avatarInput = useRef<HTMLInputElement | null>(null);
+
+  async function uploadAvatar(file: File) {
+    if (!file.type.startsWith("image/")) {
+      toast("Choose an image file (PNG, JPEG, GIF, WebP)", "error");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      toast("Profile pictures must be 25 MB or smaller", "error");
+      return;
+    }
+    const body = new FormData();
+    body.append("avatar", file);
+    try {
+      const response = await fetch("/api/auth/avatar", { method: "POST", body, credentials: "same-origin" });
+      const payload = (await response.json().catch(() => null)) as { user?: Me; message?: string } | null;
+      if (!response.ok || !payload?.user) throw new Error(payload?.message || "Could not upload the picture");
+      onUserChange?.(payload.user);
+      toast("Profile picture updated", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not upload the picture", "error");
+    }
+  }
+
+  async function removeAvatar() {
+    try {
+      const response = await fetch("/api/auth/avatar", { method: "DELETE", credentials: "same-origin" });
+      const payload = (await response.json().catch(() => null)) as { user?: Me; message?: string } | null;
+      if (!response.ok || !payload?.user) throw new Error(payload?.message || "Could not remove the picture");
+      onUserChange?.(payload.user);
+      toast("Profile picture removed", "success");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not remove the picture", "error");
+    }
+  }
   const folderLabel = FOLDERS.find((item) => item.key === folder)?.label ?? "Inbox";
   const activeMailbox = mailboxes.find((item) => item.id === mailboxFilter);
   const unreadTotal = counts?.inbox ?? 0;
@@ -315,8 +351,19 @@ export function MailApp({
               onClick={() => setMenuOpen((open) => !open)}
               aria-label="Account menu"
             >
-              {initials(user.name)}
+              {user.avatarUrl ? <img className="avatar-img" src={user.avatarUrl} alt="" /> : initials(user.name)}
             </button>
+            <input
+              ref={avatarInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void uploadAvatar(file);
+                event.target.value = "";
+              }}
+            />
             {menuOpen ? (
               <div className="menu">
                 <div className="menu-header">
@@ -326,6 +373,14 @@ export function MailApp({
                 {isAdmin ? (
                   <button className="menu-item" onClick={onOpenAdmin}>
                     <Icon name="shield" size={18} /> Admin console
+                  </button>
+                ) : null}
+                <button className="menu-item" onClick={() => avatarInput.current?.click()}>
+                  <Icon name="users" size={18} /> Change profile picture
+                </button>
+                {user.avatarUrl ? (
+                  <button className="menu-item" onClick={() => void removeAvatar()}>
+                    <Icon name="trash" size={18} /> Remove picture
                   </button>
                 ) : null}
                 <button className="menu-item" onClick={onSignOut}>

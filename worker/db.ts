@@ -13,6 +13,7 @@ const DDL: string[] = [
     role TEXT NOT NULL DEFAULT 'member',
     disabled INTEGER NOT NULL DEFAULT 0,
     must_change_password INTEGER NOT NULL DEFAULT 0,
+    avatar_key TEXT,
     created_at TEXT NOT NULL,
     last_login_at TEXT
   )`,
@@ -156,6 +157,7 @@ const DDL: string[] = [
 const MIGRATIONS: string[] = [
   "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE mailboxes ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE users ADD COLUMN avatar_key TEXT",
 ];
 
 let schemaReady: Promise<void> | null = null;
@@ -216,6 +218,7 @@ export function publicUser(user: UserRow): AuthUser {
     name: user.name,
     role: user.role,
     mustChangePassword: Boolean(user.must_change_password),
+    avatarUrl: user.avatar_key ? `/api/auth/avatar/${user.id}` : null,
   };
 }
 
