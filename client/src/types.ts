@@ -185,15 +185,8 @@ export interface MailboxNav {
 
 export interface ComposeOptions {
   identities: { id: string; address: string; name: string; signature: string | null }[];
-  accounts: {
-    id: string;
-    name: string;
-    host: string;
-    from_email: string;
-    from_name: string | null;
-    is_default: number;
-    status: string;
-  }[];
+  /** True when an admin has connected a sending provider. Provider details stay admin-only. */
+  canSend: boolean;
 }
 
 export interface Settings {

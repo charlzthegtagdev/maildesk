@@ -32,7 +32,7 @@ interface ComposeState {
   showCc: boolean;
   subject: string;
   text: string;
-  accountId: string;
+  identityId: string;
   inReplyTo: string | null;
 }
 
@@ -219,8 +219,7 @@ export function MailApp({
 
   const openCompose = useCallback(
     (prefill?: { to?: string; subject?: string; inReplyTo?: string }) => {
-      const accounts = options?.accounts ?? [];
-      const preferred = accounts.find((account) => account.is_default) ?? accounts[0];
+      const preferred = options?.identities[0];
       setComposeError("");
       setComposeClosing(false);
       setCompose({
@@ -230,7 +229,7 @@ export function MailApp({
         showCc: false,
         subject: prefill?.subject ?? "",
         text: "",
-        accountId: preferred?.id ?? "",
+        identityId: preferred?.id ?? "",
         inReplyTo: prefill?.inReplyTo ?? null,
       });
     },
@@ -251,7 +250,7 @@ export function MailApp({
     setSending(true);
     try {
       const data = await apiPost<{ ok: boolean; response: string }>("/api/messages/send", {
-        smtpAccountId: compose.accountId || undefined,
+        from: identity?.address,
         to: compose.to,
         cc: compose.showCc ? compose.cc : "",
         bcc: compose.showCc ? compose.bcc : "",
@@ -260,7 +259,7 @@ export function MailApp({
         inReplyTo: compose.inReplyTo,
       });
       closeCompose();
-      toast(`Sent through your SMTP provider · ${data.response.slice(0, 60)}`, "success");
+      toast(`Message sent · ${data.response.slice(0, 60)}`, "success");
       setFolder("sent");
       setMailboxFilter("");
       setReloadTick((tick) => tick + 1);
@@ -273,7 +272,7 @@ export function MailApp({
     }
   }
 
-  const account = options?.accounts.find((item) => item.id === compose?.accountId) ?? options?.accounts[0];
+  const identity = options?.identities.find((item) => item.id === compose?.identityId) ?? options?.identities[0];
   const folderLabel = FOLDERS.find((item) => item.key === folder)?.label ?? "Inbox";
   const activeMailbox = mailboxes.find((item) => item.id === mailboxFilter);
   const unreadTotal = counts?.inbox ?? 0;
@@ -691,30 +690,50 @@ export function MailApp({
             <IconButton icon="close" label="Close composer" onClick={closeCompose} />
           </div>
           <div className="compose-body">
-            {(options?.accounts.length ?? 0) === 0 ? (
+            {!identity ? (
               <div className="notice notice-warn" style={{ margin: "10px 0 14px" }}>
                 <Icon name="alert" size={18} />
-                <span>
-                  No sending provider yet. Connect SMTP under <strong>Admin console → Sending</strong>. Inbound mail works
-                  already through Cloudflare.
-                </span>
+                <div>
+                  <strong>You don't have an email address connected to this account.</strong>
+                  <p className="sub" style={{ margin: "6px 0 0", lineHeight: 1.5 }}>
+                    Go to the admin panel to attach one. If you aren't an admin, ask your admin to add one to your
+                    account.
+                  </p>
+                  {user.role !== "member" ? (
+                    <div style={{ marginTop: 8 }}>
+                      <Button variant="secondary" size="sm" onClick={onOpenAdmin}>
+                        Open admin panel
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : options?.canSend === false ? (
+              <div className="notice notice-warn" style={{ margin: "10px 0 14px" }}>
+                <Icon name="alert" size={18} />
+                <span>Sending is not set up yet. Ask an admin to connect a mail provider.</span>
               </div>
             ) : null}
             <InlineError>{composeError}</InlineError>
             <div className="compose-field">
               <label htmlFor="compose-from">From</label>
-              <select
-                id="compose-from"
-                value={compose.accountId}
-                onChange={(event) => setCompose({ ...compose, accountId: event.target.value })}
-              >
-                {(options?.accounts ?? []).map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.from_name ? `${item.from_name} <${item.from_email}>` : item.from_email} · {item.name}
-                  </option>
-                ))}
-                {(options?.accounts.length ?? 0) === 0 ? <option value="">No provider connected</option> : null}
-              </select>
+              {!identity ? (
+                <span className="compose-static">No address attached</span>
+              ) : (options?.identities.length ?? 0) > 1 ? (
+                <select
+                  id="compose-from"
+                  value={compose.identityId}
+                  onChange={(event) => setCompose({ ...compose, identityId: event.target.value })}
+                >
+                  {(options?.identities ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name ? `${item.name} <${item.address}>` : item.address}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="compose-static">{identity.address}</span>
+              )}
             </div>
             <div className="compose-field">
               <label htmlFor="compose-to">To</label>
@@ -772,7 +791,7 @@ export function MailApp({
               variant="primary"
               icon="send"
               loading={sending}
-              disabled={!options?.accounts.length}
+              disabled={!identity || options?.canSend === false}
               onClick={() => void send()}
             >
               Send
@@ -780,9 +799,9 @@ export function MailApp({
             <div className="spacer" />
             <IconButton icon="trash" label="Discard" onClick={closeCompose} />
           </div>
-          <div className="compose-hint">
-            {account ? `Sends through ${account.name} (${account.host})` : "Connect an SMTP provider to send mail"}
-          </div>
+          {options?.canSend === false ? (
+            <div className="compose-hint">Sending is not set up yet — ask an admin to connect a mail provider.</div>
+          ) : null}
         </div>
       ) : null}
     </div>

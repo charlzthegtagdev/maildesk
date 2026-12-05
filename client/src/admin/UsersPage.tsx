@@ -3,7 +3,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "../api";
 import { avatarColor, initials, relativeTime } from "../format";
 import { Icon } from "../icons";
 import { Badge, Button, EmptyState, Field, IconButton, InlineError, Modal, Spinner, useToast } from "../ui";
-import type { Domain, User } from "../types";
+import type { Alias, Domain, User } from "../types";
 
 function generatePassword(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
@@ -16,6 +16,8 @@ export function UsersPage() {
   const toast = useToast();
   const [users, setUsers] = useState<User[] | null>(null);
   const [domains, setDomains] = useState<Domain[]>([]);
+  const [aliases, setAliases] = useState<Alias[] | null>(null);
+  const [aliasDraft, setAliasDraft] = useState({ localPart: "", domainId: "" });
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
@@ -33,12 +35,14 @@ export function UsersPage() {
 
   const load = useCallback(async () => {
     try {
-      const [userData, domainData] = await Promise.all([
+      const [userData, domainData, aliasData] = await Promise.all([
         apiGet<{ users: User[] }>("/api/users"),
         apiGet<{ domains: Domain[] }>("/api/domains"),
+        apiGet<{ aliases: Alias[] }>("/api/aliases"),
       ]);
       setUsers(userData.users);
       setDomains(domainData.domains);
+      setAliases(aliasData.aliases);
       setError("");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Could not load users");
@@ -97,7 +101,37 @@ export function UsersPage() {
   function startEdit(user: User) {
     setEditing(user);
     setEditForm({ name: user.name, role: user.role, disabled: Boolean(user.disabled), password: "" });
+    setAliasDraft({
+      localPart: "",
+      domainId: verifiedDomains.find((domain) => user.email.endsWith(`@${domain.name}`))?.id ?? verifiedDomains[0]?.id ?? "",
+    });
     setModalError("");
+  }
+
+  async function addAlias() {
+    if (!editing) return;
+    try {
+      await apiPost("/api/aliases", {
+        domainId: aliasDraft.domainId,
+        localPart: aliasDraft.localPart,
+        target: editing.email,
+      });
+      toast("Alias added", "success");
+      setAliasDraft((current) => ({ ...current, localPart: "" }));
+      await load();
+    } catch (problem) {
+      toast(problem instanceof Error ? problem.message : "Could not add the alias", "error");
+    }
+  }
+
+  async function removeAlias(id: string) {
+    try {
+      await apiDelete(`/api/aliases/${id}`);
+      toast("Alias removed", "success");
+      await load();
+    } catch (problem) {
+      toast(problem instanceof Error ? problem.message : "Could not remove the alias", "error");
+    }
   }
 
   async function saveEdit() {
@@ -131,6 +165,8 @@ export function UsersPage() {
       toast(problem instanceof Error ? problem.message : "Could not delete the user", "error");
     }
   }
+
+  const userAliases = (aliases ?? []).filter((alias) => editing && alias.target === editing.email);
 
   return (
     <>
@@ -333,6 +369,47 @@ export function UsersPage() {
           />
           Disable this account
         </label>
+        <Field label="Email aliases" hint="Extra addresses that also deliver into this user's inbox.">
+          <div className="alias-list">
+            {userAliases.length === 0 ? (
+              <span className="muted">No aliases yet.</span>
+            ) : (
+              userAliases.map((alias) => (
+                <span key={alias.id} className="alias-chip">
+                  {alias.local_part}@{alias.domain_name}
+                  <button type="button" className="auth-link" onClick={() => void removeAlias(alias.id)}>
+                    Remove
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+          <div className="alias-add">
+            <input
+              value={aliasDraft.localPart}
+              onChange={(event) => setAliasDraft({ ...aliasDraft, localPart: event.target.value })}
+              placeholder="sales"
+            />
+            <select
+              value={aliasDraft.domainId}
+              onChange={(event) => setAliasDraft({ ...aliasDraft, domainId: event.target.value })}
+            >
+              {verifiedDomains.map((domain) => (
+                <option key={domain.id} value={domain.id}>
+                  {domain.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!aliasDraft.localPart || !aliasDraft.domainId}
+              onClick={() => void addAlias()}
+            >
+              Add alias
+            </Button>
+          </div>
+        </Field>
         <div className="notice">
           <Icon name="inbox" size={18} />
           <span>Inboxes are managed on the Mailboxes page. Deleting a user keeps their mailboxes and stored mail.</span>

@@ -332,9 +332,9 @@ mailRoutes.get("/compose-options", async (c) => {
     .bind(...identityScope.params)
     .all<{ id: string; local_part: string; name: string; signature: string | null; domain_name: string }>();
 
-  const accounts = await c.env.DB.prepare(
-    "SELECT id, name, host, from_email, from_name, is_default, status FROM smtp_accounts ORDER BY is_default DESC, created_at",
-  ).all<Pick<SmtpRow, "id" | "name" | "host" | "from_email" | "from_name" | "is_default" | "status">>();
+  // Provider details stay in the admin console: people composing mail only need
+  // to know which of their own addresses they send from.
+  const sending = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM smtp_accounts").first<{ n: number }>();
 
   return c.json({
     identities: (identities.results ?? []).map((row) => ({
@@ -343,7 +343,7 @@ mailRoutes.get("/compose-options", async (c) => {
       name: row.name,
       signature: row.signature,
     })),
-    accounts: accounts.results ?? [],
+    canSend: Number(sending?.n ?? 0) > 0,
   });
 });
 
@@ -369,17 +369,41 @@ mailRoutes.post("/messages/send", async (c) => {
   const text = String(body.text ?? "");
   if (!subject.trim() && !text.trim()) throw new HTTPException(400, { message: "Add a subject or a message" });
 
-  const account = body.smtpAccountId
-    ? await c.env.DB.prepare("SELECT * FROM smtp_accounts WHERE id = ?").bind(body.smtpAccountId).first<SmtpRow>()
-    : await c.env.DB.prepare("SELECT * FROM smtp_accounts ORDER BY is_default DESC, created_at LIMIT 1").first<SmtpRow>();
+  // Only admins choose a provider; everyone else uses the default, and the
+  // provider's own From address is never used as a fallback identity.
+  const account =
+    c.get("user").role !== "member" && body.smtpAccountId
+      ? await c.env.DB.prepare("SELECT * FROM smtp_accounts WHERE id = ?").bind(body.smtpAccountId).first<SmtpRow>()
+      : await c.env.DB.prepare("SELECT * FROM smtp_accounts ORDER BY is_default DESC, created_at LIMIT 1").first<SmtpRow>();
 
   if (!account) {
     throw new HTTPException(400, {
-      message: "Connect an SMTP sending provider first. Maildesk receives mail through Cloudflare and sends it through your provider.",
+      message: "Sending is not set up yet. An admin has to connect a mail provider first.",
     });
   }
-  const fromEmail = normalizeAddress(body.from) || account.from_email;
-  if (!isEmail(fromEmail)) throw new HTTPException(400, { message: "That From address is not valid" });
+
+  const fromEmail = normalizeAddress(body.from);
+  if (!isEmail(fromEmail)) {
+    throw new HTTPException(400, {
+      message: "No email address is attached to this account. Add one from the admin panel, or ask an admin to add one to your account.",
+    });
+  }
+
+  const mailbox = await c.env.DB.prepare(
+    `SELECT mb.id, d.id AS domain_id FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
+     WHERE mb.local_part = ? AND d.name = ?`,
+  )
+    .bind(splitAddress(fromEmail)?.local ?? "", splitAddress(fromEmail)?.domain ?? "")
+    .first<{ id: string; domain_id: string }>();
+
+  if (!mailbox) {
+    throw new HTTPException(400, {
+      message: `${fromEmail} is not a mailbox on this server. Send from an address that exists on your domain.`,
+    });
+  }
+  if (!(await canAccessMailbox(c.env.DB, c.get("user"), mailbox.id))) {
+    throw new HTTPException(403, { message: "You can only send from a mailbox you can open" });
+  }
 
   const password = await decryptStoredSecret(c.env, account.password_enc);
   const html = typeof body.html === "string" && body.html.trim() ? body.html : null;
@@ -418,17 +442,6 @@ mailRoutes.post("/messages/send", async (c) => {
     .bind(account.id)
     .run();
 
-  const mailbox = await c.env.DB.prepare(
-    `SELECT mb.id, d.id AS domain_id FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
-     WHERE mb.local_part = ? AND d.name = ?`,
-  )
-    .bind(splitAddress(fromEmail)?.local ?? "", splitAddress(fromEmail)?.domain ?? "")
-    .first<{ id: string; domain_id: string }>();
-
-  if (mailbox && !(await canAccessMailbox(c.env.DB, c.get("user"), mailbox.id))) {
-    throw new HTTPException(403, { message: "You can only send from a mailbox you can open" });
-  }
-
   const id = randomId("msg");
   const storedMessageId = result.messageId || `<${crypto.randomUUID()}@${splitAddress(fromEmail)?.domain ?? "maildesk"}>`;
 
@@ -441,8 +454,8 @@ mailRoutes.post("/messages/send", async (c) => {
   )
     .bind(
       id,
-      mailbox?.id ?? null,
-      mailbox?.domain_id ?? null,
+      mailbox.id,
+      mailbox.domain_id,
       account.from_name,
       fromEmail,
       to.join(", "),

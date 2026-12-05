@@ -1408,6 +1408,49 @@ textarea {
   padding: 0 18px 12px;
 }
 
+/* A single From address reads better than a one-item dropdown. */
+.compose-static {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  padding: 4px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alias-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.alias-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.alias-chip .auth-link {
+  font-size: 11px;
+}
+
+.alias-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.alias-add input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ---------------------------------------------------------------- admin */
 
 .admin-shell {
