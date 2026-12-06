@@ -170,6 +170,9 @@ const MIGRATIONS: string[] = [
   "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE mailboxes ADD COLUMN is_shared INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE users ADD COLUMN avatar_key TEXT",
+  "ALTER TABLE users ADD COLUMN auto_reply_enabled INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE users ADD COLUMN auto_reply_subject TEXT",
+  "ALTER TABLE users ADD COLUMN auto_reply_message TEXT",
 ];
 
 let schemaReady: Promise<void> | null = null;

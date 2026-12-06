@@ -23,6 +23,10 @@ export interface UserRow {
   /** Set when an admin created the account with a temporary password. */
   must_change_password: number;
   avatar_key: string | null;
+  /** Per-account auto-reply, set by the user in their own settings. */
+  auto_reply_enabled: number;
+  auto_reply_subject: string | null;
+  auto_reply_message: string | null;
   created_at: string;
   last_login_at: string | null;
 }

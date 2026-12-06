@@ -213,6 +213,63 @@ authRoutes.post("/password", async (c) => {
   return c.json({ user: publicUser(updated) });
 });
 
+/* ------------------------------------------------------- account settings */
+
+/** Your own profile and auto-reply settings. */
+authRoutes.get("/account", requireAuth, async (c) => {
+  const user = c.get("user");
+  const sending = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM smtp_accounts").first<{ n: number }>();
+
+  return c.json({
+    user: publicUser(user),
+    autoReply: {
+      enabled: Boolean(user.auto_reply_enabled),
+      subject: user.auto_reply_subject ?? "",
+      message: user.auto_reply_message ?? "",
+      // Auto-replies leave through the shared SMTP provider, so warn when none is set up.
+      sendingReady: Number(sending?.n ?? 0) > 0,
+    },
+  });
+});
+
+authRoutes.patch("/account", requireAuth, async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{
+    name?: string;
+    autoReply?: { enabled?: boolean; subject?: string; message?: string };
+  }>();
+
+  if (body.name !== undefined) {
+    const name = String(body.name).trim().slice(0, 100);
+    if (!name) throw new HTTPException(400, { message: "Name cannot be empty" });
+    await c.env.DB.prepare("UPDATE users SET name = ? WHERE id = ?").bind(name, user.id).run();
+  }
+
+  if (body.autoReply !== undefined) {
+    const enabled = Boolean(body.autoReply.enabled);
+    const subject = String(body.autoReply.subject ?? "").trim().slice(0, 200);
+    const message = String(body.autoReply.message ?? "").trim().slice(0, 5000);
+    if (enabled && !message) {
+      throw new HTTPException(400, { message: "Write the auto-reply message before turning it on" });
+    }
+
+    await c.env.DB.prepare(
+      "UPDATE users SET auto_reply_enabled = ?, auto_reply_subject = ?, auto_reply_message = ? WHERE id = ?",
+    )
+      .bind(enabled ? 1 : 0, subject, message, user.id)
+      .run();
+    await logActivity(
+      c.env.DB,
+      "account.auto_reply",
+      `${user.email} ${enabled ? "turned on" : "turned off"} their auto-reply`,
+      user.email,
+    );
+  }
+
+  const updated = (await getUserById(c.env.DB, user.id))!;
+  return c.json({ user: publicUser(updated) });
+});
+
 /* ------------------------------------------------------------------ avatars */
 
 const AVATAR_LIMIT_BYTES = 25 * 1024 * 1024;

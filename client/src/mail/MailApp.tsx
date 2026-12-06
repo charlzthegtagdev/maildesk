@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccountSettings } from "../AccountSettings";
 import { AvatarCropModal } from "../AvatarCrop";
 import { AppLauncher } from "../AppLauncher";
 import { apiGet, apiPatch, apiPost } from "../api";
@@ -72,6 +73,7 @@ export function MailApp({
   const [readerOpen, setReaderOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   const [compose, setCompose] = useState<ComposeState | null>(null);
   const [options, setOptions] = useState<ComposeOptions | null>(null);
@@ -400,6 +402,15 @@ export function MailApp({
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </div>
+                <button
+                  className="menu-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setAccountOpen(true);
+                  }}
+                >
+                  <Icon name="settings" size={18} /> Settings
+                </button>
                 {isAdmin ? (
                   <button className="menu-item" onClick={onOpenAdmin}>
                     <Icon name="shield" size={18} /> Admin console
@@ -777,6 +788,13 @@ export function MailApp({
           )}
         </section>
       </div>
+
+      <AccountSettings
+        open={accountOpen}
+        user={user}
+        onClose={() => setAccountOpen(false)}
+        onUserChange={onUserChange}
+      />
 
       {compose ? (
         <div className={`compose-window ${composeClosing ? "closing" : ""}`} role="dialog" aria-label="New message">
