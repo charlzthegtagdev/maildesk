@@ -9,6 +9,13 @@ A self-hosted email admin console and webmail that runs entirely on **your Cloud
 
 There are **no user, domain or mailbox limits in the app**. You can create as many as your Cloudflare plan allows.
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/charlzthegtagdev/postfinch)
+
+**One-click deploy:** Cloudflare forks this repository into your GitHub account, provisions the D1 database and
+R2 bucket, builds the SPA, deploys the Worker and connects Workers Builds to the new repository so later pushes
+redeploy automatically. Once it finishes, open the Worker URL and complete onboarding with your Cloudflare API
+token.
+
 ---
 
 ## How it works
@@ -75,6 +82,19 @@ Then create a mailbox in the admin console and call `/api/dev/inbound`.
 
 ## Deploy to your Cloudflare account
 
+### One-click
+
+Press the **Deploy to Cloudflare** button at the top of this page. Cloudflare reads `wrangler.jsonc`, creates the
+`maildesk` D1 database and `maildesk-mail` R2 bucket in your account, writes their real IDs into your fork, then
+runs `npm run build` and `npm run deploy` through Workers Builds.
+
+Keep the default Worker name (`charlzsys`), or change `WORKER_NAME` in `wrangler.jsonc` to match whichever name you
+pick before the build runs — Postfinch creates Email Routing rules against `WORKER_NAME`, so a Worker named something
+else would receive no mail. The deploy preflight fails loudly on that mismatch rather than deploying a silent
+black hole.
+
+### From your terminal
+
 ```bash
 npx wrangler login
 
@@ -84,8 +104,8 @@ npx wrangler login
 npx wrangler d1 create maildesk
 npx wrangler r2 bucket create maildesk-mail
 
-# 2. Paste the database_id printed by step 1 into wrangler.jsonc
-#    (replacing 00000000-0000-0000-0000-000000000000).
+# 2. Paste the database_id printed by step 1 into wrangler.jsonc,
+#    replacing the id already in the file.
 #    Keep "name" and "WORKER_NAME" identical — Email Routing rules point at WORKER_NAME.
 
 # 3. Optional: keep the encryption key outside the database
@@ -227,6 +247,11 @@ Rules that matter:
 
 Leave the subject blank to reply with `Re: <original subject>`. If your provider rejects the mailbox address as a sender,
 verify that domain with the provider or use an address it allows.
+
+The instance reply above is the fallback. Each account can write its own instead: click your avatar (top right) →
+**Settings** → **Auto-reply**. A mailbox owner's message wins for mail to the mailboxes they own; shared mailboxes
+with no owner keep using the instance reply. Both obey the same 24-hour per-sender cooldown, automated-mail skips and
+`Auto-Submitted: auto-replied` header.
 
 ## Forgot password
 
