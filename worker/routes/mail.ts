@@ -431,11 +431,11 @@ mailRoutes.post("/messages/send", async (c) => {
   }
 
   const mailbox = await c.env.DB.prepare(
-    `SELECT mb.id, d.id AS domain_id FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
+    `SELECT mb.id, d.id AS domain_id, mb.name AS mailbox_name FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
      WHERE mb.local_part = ? AND d.name = ?`,
   )
     .bind(splitAddress(fromEmail)?.local ?? "", splitAddress(fromEmail)?.domain ?? "")
-    .first<{ id: string; domain_id: string }>();
+    .first<{ id: string; domain_id: string; mailbox_name: string }>();
 
   if (!mailbox) {
     throw new HTTPException(400, {
@@ -445,6 +445,11 @@ mailRoutes.post("/messages/send", async (c) => {
   if (!(await canAccessMailbox(c.env.DB, c.get("user"), mailbox.id))) {
     throw new HTTPException(403, { message: "You can only send from a mailbox you can open" });
   }
+
+  // Gmail and other clients show the display name when one is present. The
+  // provider's From name is optional, so fall back to the mailbox name rather
+  // than sending as a bare address.
+  const fromName = account.from_name?.trim() || mailbox.mailbox_name?.trim() || null;
 
   const password = await decryptStoredSecret(c.env, account.password_enc);
   const html = typeof body.html === "string" && body.html.trim() ? body.html : null;
@@ -458,7 +463,7 @@ mailRoutes.post("/messages/send", async (c) => {
         username: account.username,
         password,
         fromEmail,
-        fromName: account.from_name,
+        fromName,
       },
       {
         to,
@@ -497,7 +502,7 @@ mailRoutes.post("/messages/send", async (c) => {
       id,
       mailbox.id,
       mailbox.domain_id,
-      account.from_name,
+      fromName,
       fromEmail,
       to.join(", "),
       cc.length ? cc.join(", ") : null,
