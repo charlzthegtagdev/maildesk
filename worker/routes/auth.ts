@@ -5,6 +5,7 @@ import { CloudflareError, isTokenRejected, listZones, resolveCfToken, TOKEN_REJE
 import { encryptSecret, hashPassword, verifyPassword } from "../crypto";
 import { getSetting, getUserById, logActivity, publicUser, putSetting } from "../db";
 import { getAppSecret } from "../secrets";
+import { getFile, putFile } from "../storage";
 import { isEmail, normalizeAddress } from "../utils";
 import type { Env, UserRow } from "../types";
 
@@ -292,9 +293,7 @@ authRoutes.post("/avatar", async (c) => {
   // A fresh key every time: the URL changes, so a cached picture cannot win.
   const key = `avatars/${user.id}/${Date.now().toString(36)}`;
   const previous = user.avatar_key;
-  await c.env.FILES.put(key, await file.arrayBuffer(), {
-    httpMetadata: { contentType: file.type, cacheControl: "private, max-age=300" },
-  });
+  await putFile(c.env, key, await file.arrayBuffer(), file.type || "application/octet-stream");
   await c.env.DB.prepare("UPDATE users SET avatar_key = ? WHERE id = ?").bind(key, user.id).run();
   if (previous && previous !== key) await c.env.FILES.delete(previous).catch(() => undefined);
 
@@ -311,18 +310,18 @@ authRoutes.delete("/avatar", async (c) => {
   return c.json({ user: publicUser(updated) });
 });
 
-/** Served from R2; signed-in readers only, so profile pictures are not public. */
+/** Served from KV; signed-in readers only, so profile pictures are not public. */
 authRoutes.get("/avatar/:userId", async (c) => {
   const viewer = await currentUser(c, c.env.DB);
   if (!viewer) throw new HTTPException(401, { message: "Sign in to continue" });
   const target = await getUserById(c.env.DB, c.req.param("userId"));
   if (!target?.avatar_key) throw new HTTPException(404, { message: "No profile picture" });
 
-  const object = await c.env.FILES.get(target.avatar_key);
-  if (!object) throw new HTTPException(404, { message: "No profile picture" });
-  return new Response(object.body, {
+  const stored = await getFile(c.env, target.avatar_key);
+  if (!stored) throw new HTTPException(404, { message: "No profile picture" });
+  return new Response(stored.body, {
     headers: {
-      "Content-Type": object.httpMetadata?.contentType || "image/png",
+      "Content-Type": stored.contentType,
       "Cache-Control": "private, no-store",
     },
   });
