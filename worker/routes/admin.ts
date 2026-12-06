@@ -65,7 +65,7 @@ interface DomainListRow extends DomainRow {
 
 async function workerNameFor(env: Env): Promise<string> {
   const stored = await getSetting(env.DB, "worker_name");
-  return (stored || env.WORKER_NAME || "postcrate").trim();
+  return (stored || env.WORKER_NAME || "postfinch").trim();
 }
 
 function parseDns(domain: DomainRow) {
@@ -360,7 +360,7 @@ adminRoutes.post("/domains", async (c) => {
 });
 
 /**
- * Import a domain Postcrate does not manage: it may be registered elsewhere or
+ * Import a domain Postfinch does not manage: it may be registered elsewhere or
  * live in another Cloudflare account. Only the public MX records matter, so we
  * add the row and check DNS instead of calling the Cloudflare API.
  */
@@ -553,7 +553,7 @@ adminRoutes.delete("/domains/:id", async (c) => {
     c.env.DB.prepare("DELETE FROM domains WHERE id = ?").bind(id),
   ]);
 
-  await logActivity(c.env.DB, "domain.removed", `${domain.name} was removed from Postcrate`, c.get("user").email, "warn");
+  await logActivity(c.env.DB, "domain.removed", `${domain.name} was removed from Postfinch`, c.get("user").email, "warn");
   return c.json({ ok: true, note: "Email Routing stays enabled in Cloudflare; turn it off there if you are done with the domain." });
 });
 
@@ -1144,7 +1144,7 @@ adminRoutes.get("/settings", async (c) => {
   const tokenStored = await getSetting(c.env.DB, "cf_api_token");
   const smtp = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM smtp_accounts").first<{ n: number }>();
   return c.json({
-    appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Postcrate",
+    appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Postfinch",
     workerName: await workerNameFor(c.env),
     secretReady: true,
     secretSource: c.env.SECRET_KEY?.trim() ? "env" : "generated",

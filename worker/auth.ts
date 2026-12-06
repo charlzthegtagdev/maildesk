@@ -5,7 +5,7 @@ import { countUsers, getUserById, publicUser } from "./db";
 import { randomToken, sha256Hex } from "./crypto";
 import type { Env, UserRow } from "./types";
 
-const SESSION_COOKIE = "postcrate_session";
+const SESSION_COOKIE = "postfinch_session";
 const SESSION_DAYS = 30;
 
 export async function createSession(c: Context, db: D1Database, userId: string): Promise<void> {

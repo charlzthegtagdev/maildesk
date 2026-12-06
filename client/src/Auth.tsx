@@ -383,7 +383,7 @@ export function SetupScreen({ appName, onDone }: { appName: string; onDone: (use
           <form onSubmit={saveToken}>
             <h1>Connect Cloudflare</h1>
             <p className="auth-sub">
-              Postcrate provisions Email Routing and DNS with a scoped API token. This is required before the first
+              Postfinch provisions Email Routing and DNS with a scoped API token. This is required before the first
               account can be created, because receiving mail depends on it.
             </p>
             <InlineError>{error}</InlineError>
@@ -471,7 +471,7 @@ export function SetupScreen({ appName, onDone }: { appName: string; onDone: (use
           <form onSubmit={createAccount}>
             <h1>Create your admin account</h1>
             <p className="auth-sub">
-              This is the owner account for this Postcrate instance. It is stored in your own Cloudflare D1 database.
+              This is the owner account for this Postfinch instance. It is stored in your own Cloudflare D1 database.
             </p>
             <InlineError>{error}</InlineError>
             <Field label="Your name" htmlFor="setup-name">

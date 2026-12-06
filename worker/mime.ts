@@ -55,7 +55,7 @@ export function buildMime(mail: OutgoingMail): { raw: string; messageId: string;
   const domain = mail.fromEmail.split("@")[1] ?? "localhost";
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
   const date = new Date().toUTCString();
-  const boundary = `postcrate_${crypto.randomUUID().replace(/-/g, "")}`;
+  const boundary = `postfinch_${crypto.randomUUID().replace(/-/g, "")}`;
   const headers: string[] = [];
 
   headers.push(`From: ${formatAddress(mail.fromEmail, mail.fromName)}`);

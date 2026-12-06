@@ -182,7 +182,7 @@ export function SendingPage() {
           <h1 className="page-title">Sending</h1>
           <p className="page-sub">
             Receiving is handled by Cloudflare for free. To send or reply, connect the SMTP submission credentials from
-            your provider. Postcrate speaks SMTP directly over Cloudflare Workers sockets.
+            your provider. Postfinch speaks SMTP directly over Cloudflare Workers sockets.
           </p>
         </div>
         <div className="page-actions">
@@ -219,7 +219,7 @@ export function SendingPage() {
           <EmptyState
             icon="server"
             title="No sending provider yet"
-            description="Add Resend, Postmark, Mailgun, SendGrid, Fastmail, SES or any standard SMTP submission server. Postcrate tests the login before you rely on it."
+            description="Add Resend, Postmark, Mailgun, SendGrid, Fastmail, SES or any standard SMTP submission server. Postfinch tests the login before you rely on it."
             action={
               <Button variant="primary" icon="plus" onClick={startCreate} disabled={domains.length === 0}>
                 Connect provider

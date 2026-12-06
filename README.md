@@ -1,4 +1,4 @@
-# Postcrate
+# Postfinch
 
 A self-hosted email admin console and webmail that runs entirely on **your Cloudflare account**.
 
@@ -23,7 +23,7 @@ outbound   Compose ──▶ Worker ──SMTP 465/587──▶ your provider �
 ```
 
 **Apex domains** use one catch-all rule pointing at the Worker, so adding a mailbox requires no DNS or API changes.
-**Subdomains** have no catch-all in Cloudflare, so Postcrate creates one literal routing rule per address.
+**Subdomains** have no catch-all in Cloudflare, so Postfinch creates one literal routing rule per address.
 
 The app creates these records itself through the Cloudflare API:
 
@@ -89,7 +89,7 @@ npx wrangler r2 bucket create maildesk-mail
 #    Keep "name" and "WORKER_NAME" identical — Email Routing rules point at WORKER_NAME.
 
 # 3. Optional: keep the encryption key outside the database
-#    Skip this — Postcrate generates an install key on first use.
+#    Skip this — Postfinch generates an install key on first use.
 # npx wrangler secret put SECRET_KEY
 
 # 4. Deploy (the SPA build runs automatically via `build.command`)
@@ -132,7 +132,7 @@ The database schema is created automatically on the first API request — there 
 
 ## Create the Cloudflare API token
 
-The token lets Postcrate enable Email Routing and write the routing/DNS records. You only need it for domains you add.
+The token lets Postfinch enable Email Routing and write the routing/DNS records. You only need it for domains you add.
 
 1. Cloudflare dashboard → **My Profile → API Tokens → Create Token**
 2. Choose **Create Custom Token**
@@ -148,7 +148,7 @@ The token lets Postcrate enable Email Routing and write the routing/DNS records.
 
 5. **Zone Resources:** *Include → All zones* (or pick the specific zones)
 6. Create, copy the token, and paste it in **Admin console → Domains → API token** (or **Settings**)
-7. Postcrate verifies it by listing your zones, encrypts it with AES-GCM (using `SECRET_KEY` if set, otherwise the install key it generated), and stores it in D1
+7. Postfinch verifies it by listing your zones, encrypts it with AES-GCM (using `SECRET_KEY` if set, otherwise the install key it generated), and stores it in D1
 
 The token is never returned to the browser — only a `••••abcd` hint.
 
@@ -174,10 +174,10 @@ Routing is what answers on port 25 for that domain.
 
 Cloudflare's dashboard flow also has an **Email Routing → Settings → Subdomains** entry. Cloudflare's public API for
 Email Routing does not expose that subdomain-registration call, so if Cloudflare refuses to create a rule on a brand-new
-subdomain, add the subdomain once in the dashboard (it writes the same records Postcrate already created) and press
-**Retry** in Postcrate. Nothing else is needed.
+subdomain, add the subdomain once in the dashboard (it writes the same records Postfinch already created) and press
+**Retry** in Postfinch. Nothing else is needed.
 
-Deleting a domain in Postcrate removes its mailboxes, aliases and stored mail, but leaves Email Routing enabled in
+Deleting a domain in Postfinch removes its mailboxes, aliases and stored mail, but leaves Email Routing enabled in
 Cloudflare (turn it off in the dashboard if you are done with the domain).
 
 ### Why the token is mandatory
@@ -205,9 +205,9 @@ routing keeps delivering mail, but new domains, subdomains and subdomain mailbox
 Rules that matter:
 
 - **Port 25 is blocked** for outbound connections on Cloudflare Workers. Use `465` (implicit TLS) or `587` (STARTTLS).
-  Postcrate derives the TLS mode from the port and refuses port 25 when saving.
+  Postfinch derives the TLS mode from the port and refuses port 25 when saving.
 - The **From address must be verified with your provider**, and the domain needs the provider's SPF/DKIM records for
-  good deliverability. Those records belong to the provider, not to Postcrate.
+  good deliverability. Those records belong to the provider, not to Postfinch.
 - **Test login** performs the full handshake (EHLO → STARTTLS → AUTH) and stores the provider status.
 - SMTP submission uses the Workers TCP sockets API (`cloudflare:sockets`). If your plan or account blocks outbound TCP,
   the test reports the failure explicitly; receiving is unaffected.
@@ -232,7 +232,7 @@ verify that domain with the provider or use an address it allows.
 
 The sign-in screen has **Forgot your password?** — email, recovery safe word and a new password. The safe word is compared
 case-insensitively, all sessions are revoked after a reset, and ten failed attempts per email in 15 minutes are refused.
-There is no email-based reset, because Postcrate can recover without a sending provider.
+There is no email-based reset, because Postfinch can recover without a sending provider.
 
 ## Mailbox behaviour
 

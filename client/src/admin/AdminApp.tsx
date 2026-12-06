@@ -181,7 +181,7 @@ function DashboardPage({ navigate }: { navigate: (path: string) => void }) {
           <h1 className="page-title">Dashboard</h1>
           <p className="page-sub">
             Receiving runs on Cloudflare Email Routing for {data.workerName}. Sending goes through the SMTP provider you
-            connect. There are no seat, domain or mailbox limits in Postcrate.
+            connect. There are no seat, domain or mailbox limits in Postfinch.
           </p>
         </div>
         <div className="page-actions">
@@ -313,7 +313,7 @@ function DashboardPage({ navigate }: { navigate: (path: string) => void }) {
             <div className="panel-body">
               {data.domains.length === 0 ? (
                 <p className="muted" style={{ fontSize: 13, lineHeight: 1.6 }}>
-                  No domains connected. Add a domain from your Cloudflare account and Postcrate will enable Email Routing,
+                  No domains connected. Add a domain from your Cloudflare account and Postfinch will enable Email Routing,
                   add the MX and SPF records, and point the catch-all at this Worker.
                 </p>
               ) : (
@@ -473,7 +473,7 @@ function ActivityPage() {
               <Spinner />
             </div>
           ) : rows.length === 0 ? (
-            <EmptyState icon="clock" title="No activity yet" description="Actions you take in Postcrate are recorded here." />
+            <EmptyState icon="clock" title="No activity yet" description="Actions you take in Postfinch are recorded here." />
           ) : (
             rows.map((item) => (
               <div className="activity-item" key={item.id}>
@@ -633,7 +633,7 @@ function SettingsPage({ user }: { user: Me }) {
             </div>
             <div className="panel-body">
               <p className="muted" style={{ fontSize: 13, lineHeight: 1.6, marginBottom: 14 }}>
-                Postcrate uses this token to enable Email Routing, create the MX/SPF records and point routing rules at your
+                Postfinch uses this token to enable Email Routing, create the MX/SPF records and point routing rules at your
                 Worker. It is encrypted with AES-GCM using a key this install generates on first run (or{" "}
                 <code className="code">SECRET_KEY</code> if you set one) before it is stored in D1.
               </p>
@@ -809,7 +809,7 @@ function SettingsPage({ user }: { user: Me }) {
             </div>
             <div className="panel-body">
               <p className="muted" style={{ fontSize: 13, lineHeight: 1.65 }}>
-                Postcrate adds no user, domain or mailbox limits. Your Cloudflare plan still applies: Workers requests per
+                Postfinch adds no user, domain or mailbox limits. Your Cloudflare plan still applies: Workers requests per
                 day, D1 storage and rows read, R2 storage, and Email Routing&apos;s per-zone limits. Apex domains use one
                 catch-all rule, so adding mailboxes makes no DNS changes; subdomains get one literal rule per address.
               </p>

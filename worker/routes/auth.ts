@@ -22,7 +22,7 @@ authRoutes.get("/state", async (c) => {
   return c.json({
     setupRequired: await setupRequired(c.env.DB),
     user: user ? publicUser(user) : null,
-    appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Postcrate",
+    appName: (await getSetting(c.env.DB, "app_name")) || c.env.APP_NAME || "Postfinch",
     onboarding: {
       tokenReady: Boolean(token),
       tokenSource: source,

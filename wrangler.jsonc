@@ -1,5 +1,5 @@
 {
-  // Postcrate — unlimited mailboxes on Cloudflare Workers.
+  // Postfinch — unlimited mailboxes on Cloudflare Workers.
   //
   // Deploys the Worker `charlzsys`, using the existing D1 database and R2 bucket.
   // Their names still say `maildesk`: Cloudflare cannot rename an existing D1
@@ -17,7 +17,7 @@
   },
   "observability": { "enabled": true },
   "vars": {
-    "APP_NAME": "Postcrate",
+    "APP_NAME": "Postfinch",
     // The name of THIS worker. Email Routing rules point here, so it must match `name` above.
     "WORKER_NAME": "charlzsys",
   },

@@ -35,7 +35,7 @@ if (name && workerName && name !== workerName) {
 
 if (problems.length > 0) {
   console.error(
-    "\nPostcrate deploy check failed:\n\n" +
+    "\nPostfinch deploy check failed:\n\n" +
       problems.map((problem) => `- ${problem}`).join("\n\n") +
       "\n",
   );
