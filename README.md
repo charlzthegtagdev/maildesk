@@ -162,6 +162,8 @@ The database schema is created automatically on the first API request — there 
 ## Create the Cloudflare API token
 
 The token lets Postfinch enable Email Routing and write the routing/DNS records. You only need it for domains you add.
+The exact scopes, what each one is used for, and how to verify or rotate the token are in
+[docs/cloudflare-api-token.md](docs/cloudflare-api-token.md).
 
 1. Cloudflare dashboard → **My Profile → API Tokens → Create Token**
 2. Choose **Create Custom Token**
