@@ -69,7 +69,7 @@ export function buildMime(mail: OutgoingMail): { raw: string; messageId: string;
     headers.push(`References: ${mail.references.map((r) => r.replace(/[\r\n]/g, "")).join(" ")}`);
   }
   headers.push("MIME-Version: 1.0");
-  headers.push("X-Mailer: Postcrate");
+  headers.push("X-Mailer: Postfinch");
   for (const [name, value] of Object.entries(mail.headers ?? {})) {
     if (!/^[A-Za-z0-9-]+$/.test(name)) continue;
     headers.push(`${name}: ${String(value).replace(/[\r\n]+/g, " ").trim()}`);

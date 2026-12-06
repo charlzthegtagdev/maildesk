@@ -136,7 +136,7 @@ The token lets Postfinch enable Email Routing and write the routing/DNS records.
 
 1. Cloudflare dashboard → **My Profile → API Tokens → Create Token**
 2. Choose **Create Custom Token**
-3. Name it e.g. `postcrate`
+3. Name it e.g. `postfinch`
 4. **Permissions:**
 
    | Scope | Resource | Level |
