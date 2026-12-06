@@ -36,6 +36,13 @@ const PRESETS = [
     username: "",
     note: "SMTP key from Brevo → SMTP & API",
   },
+  {
+    name: "Maileroo",
+    host: "smtp.maileroo.com",
+    port: 465,
+    username: "",
+    note: "Username is the full address from Maileroo → SMTP Accounts",
+  },
 ];
 
 export function SendingPage() {

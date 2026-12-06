@@ -232,6 +232,7 @@ routing keeps delivering mail, but new domains, subdomains and subdomain mailbox
 | Fastmail | `smtp.fastmail.com` | 465 | your address | app password |
 | Amazon SES | `email-smtp.<region>.amazonaws.com` | 465 | SMTP user | SMTP password |
 | Brevo | `smtp-relay.brevo.com` | 587 | SMTP user | SMTP key |
+| Maileroo | `smtp.maileroo.com` | 465 | your full address | SMTP password |
 
 Rules that matter:
 
