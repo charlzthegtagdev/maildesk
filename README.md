@@ -72,7 +72,7 @@ You need a session cookie (`-b cookies.txt`), so sign in first. To get a domain 
 dev, insert one directly into the local database:
 
 ```bash
-npx wrangler d1 execute maildesk --local --command \
+npx wrangler d1 execute postfinch --local --command \
   "INSERT INTO domains (id,name,kind,status,routing_enabled,created_at,updated_at) VALUES ('dom_local','example.com','apex','active',1,'2026-01-01','2026-01-01')"
 ```
 
@@ -85,14 +85,14 @@ Then create a mailbox in the admin console and call `/api/dev/inbound`.
 ### One-click
 
 Press the **Deploy to Cloudflare** button at the top of this page. Cloudflare reads `wrangler.jsonc`, creates the
-`maildesk` D1 database and `maildesk-mail` R2 bucket in your account, writes their real IDs into your fork, then
+`postfinch` D1 database and `postfinch-mail` R2 bucket in your account, writes their real IDs into your fork, then
 runs `npm run build` and `npm run deploy` through Workers Builds.
 
 R2 has to be enabled on the Cloudflare account first: Cloudflare asks for a payment method to turn R2 on, even
 while you stay inside the free tier (10 GB stored, 1 million Class A and 10 million Class B operations per month).
 Receiving through Email Routing is unmetered, so the bucket is the only metered part of storage.
 
-Keep the default Worker name (`charlzsys`), or change `WORKER_NAME` in `wrangler.jsonc` to match whichever name you
+Keep the default Worker name (`postfinch`), or change `WORKER_NAME` in `wrangler.jsonc` to match whichever name you
 pick before the build runs — Postfinch creates Email Routing rules against `WORKER_NAME`, so a Worker named something
 else would receive no mail. The deploy preflight fails loudly on that mismatch rather than deploying a silent
 black hole.
@@ -102,11 +102,9 @@ black hole.
 ```bash
 npx wrangler login
 
-# 1. Storage (skip if you already created these)
-#    These resource names are the ones this instance already has. Cloudflare cannot
-#    rename a D1 database or R2 bucket in place, so they keep their original names.
-npx wrangler d1 create maildesk
-npx wrangler r2 bucket create maildesk-mail
+# 1. Storage (the Deploy to Cloudflare button does this for you)
+npx wrangler d1 create postfinch
+npx wrangler r2 bucket create postfinch-mail
 
 # 2. Paste the database_id printed by step 1 into wrangler.jsonc,
 #    replacing the id already in the file.
@@ -132,8 +130,13 @@ it to `npm run build`). The first build takes 1–3 minutes because it runs a fr
 gitignored, so a Git build without `build.command` uploads a Worker with no assets.
 
 Connect the repository that actually contains `worker/` and `client/`, and name the Cloudflare project
-`charlzsys`: Workers Builds deploys to the connected Worker's name, so a differently named project
+`postfinch`: Workers Builds deploys to the connected Worker's name, so a differently named project
 deploys a different Worker than the one `WORKER_NAME` (and therefore Email Routing) points at.
+
+**Already running an older install?** The Worker name is what Email Routing rules point at. If your live
+Worker has a different name, either keep this file's `name`/`WORKER_NAME` equal to that old name, or after
+deploying as `postfinch` update the catch-all and per-address Email Routing rules in the Cloudflare
+dashboard to point at the new Worker. The database and bucket ids above keep your existing data.
 
 Node and npm are pinned — `.nvmrc` sets Node, and `packageManager` in `package.json` pins the npm that
 wrote `package-lock.json`. The build image defaults to npm 10, which fails `npm ci` on a lockfile from a

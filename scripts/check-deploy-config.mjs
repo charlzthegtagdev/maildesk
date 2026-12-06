@@ -19,7 +19,7 @@ const databaseId = stringValue("database_id");
 if (!databaseId || databaseId === ZERO_ID) {
   problems.push(
     "wrangler.jsonc still has the placeholder database_id.\n" +
-      "  Fix:  npx wrangler d1 create maildesk\n" +
+      "  Fix:  npx wrangler d1 create postfinch\n" +
       "        then paste the database_id it prints into wrangler.jsonc.",
   );
 }

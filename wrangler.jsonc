@@ -1,15 +1,14 @@
 {
   // Postfinch — unlimited mailboxes on Cloudflare Workers.
   //
-  // Deploys the Worker `charlzsys`, using the existing D1 database and R2 bucket.
-  // Their names still say `maildesk`: Cloudflare cannot rename an existing D1
-  // database or R2 bucket, so pointing these at new names would deploy against
-  // storage that does not exist.
+  // Deploys the Worker `postfinch`, with a D1 database and R2 bucket of the same
+  // name. The Deploy to Cloudflare flow pre-fills these names, so a fresh install
+  // needs no edits; an existing install keeps whatever ids are already in here.
   // Keep "name" and WORKER_NAME identical — Email Routing rules point at WORKER_NAME.
   //
   // `build.command` runs the SPA build for both `wrangler deploy` and Cloudflare's
   // Git builds, so `dist/client` always exists when the assets are uploaded.
-  "name": "charlzsys",
+  "name": "postfinch",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "build": {
@@ -19,7 +18,7 @@
   "vars": {
     "APP_NAME": "Postfinch",
     // The name of THIS worker. Email Routing rules point here, so it must match `name` above.
-    "WORKER_NAME": "charlzsys",
+    "WORKER_NAME": "postfinch",
   },
   "assets": {
     "directory": "dist/client",
@@ -30,15 +29,15 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "maildesk",
+      "database_name": "postfinch",
       "database_id": "9ea2d13f-049b-4f13-b43b-92b4a21e1a8a",
     },
   ],
   "r2_buckets": [
     {
       "binding": "FILES",
-      "bucket_name": "maildesk-mail",
-      "preview_bucket_name": "maildesk-mail",
+      "bucket_name": "postfinch-mail",
+      "preview_bucket_name": "postfinch-mail",
     },
   ],
 }

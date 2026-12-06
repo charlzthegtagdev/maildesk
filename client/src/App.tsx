@@ -87,7 +87,7 @@ export function App() {
           </div>
           <p className="auth-foot">
             On a fresh deployment this usually means the <code>DB</code> binding is missing or points at a database that
-            does not exist. Create one with <code>wrangler d1 create maildesk</code>, put its id in{" "}
+            does not exist. Create one with <code>wrangler d1 create postfinch</code>, put its id in{" "}
             <code>wrangler.jsonc</code>, then redeploy. Run <code>wrangler tail</code> for the server-side error.
           </p>
           <Button
