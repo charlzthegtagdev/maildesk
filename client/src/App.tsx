@@ -20,7 +20,7 @@ export function App() {
     loading: true,
     setupRequired: false,
     user: null,
-    appName: "Maildesk",
+    appName: "Postcrate",
     error: "",
   });
   const [route, setRoute] = useState(window.location.pathname);
@@ -33,7 +33,7 @@ export function App() {
       setState((current) => ({
         ...current,
         loading: false,
-        error: problem instanceof Error ? problem.message : "Could not reach the Maildesk API",
+        error: problem instanceof Error ? problem.message : "Could not reach the Postcrate API",
       }));
     }
   }, []);
@@ -63,7 +63,7 @@ export function App() {
     return (
       <div className="page-loading">
         <Spinner large />
-        <span>Loading Maildesk…</span>
+        <span>Loading Postcrate…</span>
       </div>
     );
   }
@@ -78,7 +78,7 @@ export function App() {
           {state.appName}
         </div>
         <div className="auth-card">
-          <h1>Maildesk could not start</h1>
+          <h1>Postcrate could not start</h1>
           <p className="auth-sub">The app loaded, but the API did not answer. Setup and sign-in cannot continue.</p>
           <div className="inline-error">
             <Icon name="alert" size={18} />

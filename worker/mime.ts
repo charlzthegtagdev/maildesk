@@ -55,7 +55,7 @@ export function buildMime(mail: OutgoingMail): { raw: string; messageId: string;
   const domain = mail.fromEmail.split("@")[1] ?? "localhost";
   const messageId = `<${crypto.randomUUID()}@${domain}>`;
   const date = new Date().toUTCString();
-  const boundary = `maildesk_${crypto.randomUUID().replace(/-/g, "")}`;
+  const boundary = `postcrate_${crypto.randomUUID().replace(/-/g, "")}`;
   const headers: string[] = [];
 
   headers.push(`From: ${formatAddress(mail.fromEmail, mail.fromName)}`);
@@ -69,7 +69,7 @@ export function buildMime(mail: OutgoingMail): { raw: string; messageId: string;
     headers.push(`References: ${mail.references.map((r) => r.replace(/[\r\n]/g, "")).join(" ")}`);
   }
   headers.push("MIME-Version: 1.0");
-  headers.push("X-Mailer: Maildesk");
+  headers.push("X-Mailer: Postcrate");
   for (const [name, value] of Object.entries(mail.headers ?? {})) {
     if (!/^[A-Za-z0-9-]+$/.test(name)) continue;
     headers.push(`${name}: ${String(value).replace(/[\r\n]+/g, " ").trim()}`);

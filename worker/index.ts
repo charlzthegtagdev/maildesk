@@ -41,8 +41,8 @@ app.use("/api/*", async (c, next) => {
 app.get("/api/health", (c) =>
   c.json({
     ok: true,
-    app: "maildesk",
-    worker: c.env.WORKER_NAME || "maildesk",
+    app: "postcrate",
+    worker: c.env.WORKER_NAME || "postcrate",
     time: new Date().toISOString(),
   }),
 );

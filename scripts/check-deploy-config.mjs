@@ -35,7 +35,7 @@ if (name && workerName && name !== workerName) {
 
 if (problems.length > 0) {
   console.error(
-    "\nMaildesk deploy check failed:\n\n" +
+    "\nPostcrate deploy check failed:\n\n" +
       problems.map((problem) => `- ${problem}`).join("\n\n") +
       "\n",
   );

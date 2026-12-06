@@ -113,7 +113,7 @@ export async function setCatchAllToWorker(token: string, zoneId: string, workerN
   return cf(token, `/zones/${zoneId}/email/routing/rules/catch_all`, {
     method: "PUT",
     body: JSON.stringify({
-      name: "Maildesk catch-all",
+      name: "Postcrate catch-all",
       enabled: true,
       matchers: [{ type: "all" }],
       actions: [{ type: "worker", value: [workerName] }],
@@ -152,7 +152,7 @@ export async function createLiteralRule(
   return cf<CfRoutingRule>(token, `/zones/${zoneId}/email/routing/rules`, {
     method: "POST",
     body: JSON.stringify({
-      name: `Maildesk ${address}`,
+      name: `Postcrate ${address}`,
       enabled: true,
       matchers: [{ type: "literal", field: "to", value: address }],
       actions: [{ type: "worker", value: [workerName] }],

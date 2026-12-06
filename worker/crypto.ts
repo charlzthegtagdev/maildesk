@@ -65,6 +65,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
 }
 
 async function aesKey(secret: string): Promise<CryptoKey> {
+  // The label is part of the key derivation, so it keeps the original name on
+  // purpose: changing it would make secrets encrypted before the rename
+  // (Cloudflare token, SMTP passwords) unreadable.
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(`maildesk:${secret}`));
   return crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]);
 }

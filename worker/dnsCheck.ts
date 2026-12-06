@@ -1,5 +1,5 @@
 /**
- * DNS checks for domains Maildesk does not manage in its own Cloudflare account.
+ * DNS checks for domains Postcrate does not manage in its own Cloudflare account.
  *
  * Inbound mail only needs the domain's MX records to point at Cloudflare Email
  * Routing. We read them over DNS-over-HTTPS, so a domain registered anywhere

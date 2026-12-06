@@ -445,7 +445,7 @@ mailRoutes.post("/messages/send", async (c) => {
     .run();
 
   const id = randomId("msg");
-  const storedMessageId = result.messageId || `<${crypto.randomUUID()}@${splitAddress(fromEmail)?.domain ?? "maildesk"}>`;
+  const storedMessageId = result.messageId || `<${crypto.randomUUID()}@${splitAddress(fromEmail)?.domain ?? "postcrate"}>`;
 
   await c.env.DB.prepare(
     `INSERT INTO messages (
@@ -529,7 +529,7 @@ mailRoutes.post("/dev/inbound", async (c) => {
       text,
       body.html ? String(body.html) : null,
       text.length,
-      `<simulated-${id}@maildesk>`,
+      `<simulated-${id}@postcrate>`,
       nowIso(),
     )
     .run();

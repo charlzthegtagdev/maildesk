@@ -142,7 +142,7 @@ export function DomainsPage() {
       } else {
         if (
           !window.confirm(
-            `Remove ${domain.name} and delete its mailboxes and stored mail from Maildesk? Email Routing stays enabled in Cloudflare.`,
+            `Remove ${domain.name} and delete its mailboxes and stored mail from Postcrate? Email Routing stays enabled in Cloudflare.`,
           )
         ) {
           return;
@@ -178,7 +178,7 @@ export function DomainsPage() {
         <div>
           <h1 className="page-title">Domains</h1>
           <p className="page-sub">
-            Domains must be active zones in your Cloudflare account. Maildesk enables Email Routing, writes the MX/SPF
+            Domains must be active zones in your Cloudflare account. Postcrate enables Email Routing, writes the MX/SPF
             records and routes every address to your Worker — including subdomains.
           </p>
         </div>
@@ -217,7 +217,7 @@ export function DomainsPage() {
           <EmptyState
             icon="globe"
             title="No domains yet"
-            description="Pick a zone from your Cloudflare account. Maildesk turns on Email Routing and points it at this Worker — no manual DNS editing."
+            description="Pick a zone from your Cloudflare account. Postcrate turns on Email Routing and points it at this Worker — no manual DNS editing."
             action={
               <Button variant="primary" icon="plus" onClick={startAdd}>
                 Connect your first domain
@@ -363,7 +363,7 @@ export function DomainsPage() {
       <Modal
         open={tokenOpen}
         title="Cloudflare API token"
-        description="Maildesk stores this encrypted in D1. It only needs access to the zones you want to add."
+        description="Postcrate stores this encrypted in D1. It only needs access to the zones you want to add."
         onClose={() => setTokenOpen(false)}
         footer={
           <>
@@ -419,7 +419,7 @@ export function DomainsPage() {
       <Modal
         open={addOpen}
         title="Connect a domain"
-        description="Maildesk calls the Cloudflare API and sets everything up for you."
+        description="Postcrate calls the Cloudflare API and sets everything up for you."
         onClose={() => setAddOpen(false)}
         footer={
           <>
@@ -442,7 +442,7 @@ export function DomainsPage() {
           <div>
             <strong>Already on Cloudflare Email Routing?</strong>
             <p className="muted" style={{ fontSize: 12, margin: "2px 0 0" }}>
-              Domain registered elsewhere, or in another Cloudflare account? Add it by name — Maildesk checks its MX
+              Domain registered elsewhere, or in another Cloudflare account? Add it by name — Postcrate checks its MX
               records instead of using the API.
             </p>
           </div>
@@ -486,7 +486,7 @@ export function DomainsPage() {
           </Field>
           <Field
             label="Subdomain (optional)"
-            hint="Leave blank for the apex domain. Example: mail → mail.example.com. Maildesk adds the MX/SPF records on the subdomain and creates a routing rule for each address."
+            hint="Leave blank for the apex domain. Example: mail → mail.example.com. Postcrate adds the MX/SPF records on the subdomain and creates a routing rule for each address."
           >
             <input
               value={subdomain}
