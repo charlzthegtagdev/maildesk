@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { apiGet, apiPatch, apiPut, apiDelete, apiPost } from "../api";
+import { AppLauncher } from "../AppLauncher";
 import { avatarColor, initials, relativeTime } from "../format";
 import { Icon, type IconName } from "../icons";
 import { AnimatedNumber, Badge, Button, EmptyState, Field, IconButton, InlineError, Spinner, useToast } from "../ui";
@@ -82,6 +83,7 @@ export function AdminApp({
           <span style={{ fontSize: 14, color: "var(--muted)" }}>{appName}</span>
         </div>
         <div className="spacer" />
+        <AppLauncher current="admin" isAdmin onNavigate={navigate} />
         <Button variant="ghost" icon="mail" onClick={() => navigate("/")}>
           Open mail
         </Button>

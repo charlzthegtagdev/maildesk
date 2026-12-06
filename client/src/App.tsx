@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiGet } from "./api";
 import { LoginScreen, PasswordChangeScreen, SetupScreen } from "./Auth";
 import { AdminApp } from "./admin/AdminApp";
+import { CalendarApp } from "./calendar/CalendarApp";
 import { Icon } from "./icons";
 import { MailApp } from "./mail/MailApp";
 import { Button, Spinner, ToastProvider } from "./ui";
@@ -147,11 +148,14 @@ export function App() {
           navigate={navigate}
           route={route}
         />
+      ) : route.startsWith("/calendar") ? (
+        <CalendarApp user={state.user} appName={state.appName} onSignOut={signOut} navigate={navigate} />
       ) : (
         <MailApp
           user={state.user}
           appName={state.appName}
           onSignOut={signOut}
+          navigate={navigate}
           onOpenAdmin={() => navigate("/admin")}
           onUserChange={(user) => setState((current) => ({ ...current, user }))}
         />

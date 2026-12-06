@@ -142,6 +142,17 @@ const DDL: string[] = [
     action TEXT NOT NULL,
     detail TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS calendar_events (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    notes TEXT,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    all_day INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_messages_mailbox ON messages (mailbox_id, received_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_messages_folder ON messages (direction, is_trashed, received_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_messages_domain ON messages (domain_id, received_at DESC)`,
@@ -150,6 +161,7 @@ const DDL: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_attachments_message ON attachments (message_id)`,
   `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_activity_at ON activity (at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_calendar_user ON calendar_events (user_id, starts_at)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unique ON messages (mailbox_id, message_id) WHERE message_id IS NOT NULL`,
 ];
 

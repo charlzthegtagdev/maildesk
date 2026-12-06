@@ -5,6 +5,7 @@ import { ensureSchema } from "./db";
 import { handleInbound } from "./email";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
+import { calendarRoutes } from "./routes/calendar";
 import { mailRoutes } from "./routes/mail";
 import type { Env, UserRow } from "./types";
 
@@ -48,8 +49,11 @@ app.get("/api/health", (c) =>
 );
 
 app.route("/api/auth", authRoutes);
-app.route("/api", adminRoutes);
+// Mail and calendar mount before the admin console: its middleware covers every
+// /api path, so mounting it first would answer members with a 403.
 app.route("/api", mailRoutes);
+app.route("/api", calendarRoutes);
+app.route("/api", adminRoutes);
 
 app.all("/api/*", (c) => c.json({ error: "not_found", message: "Unknown API route" }, 404));
 

@@ -1,6 +1,7 @@
 import PostalMime from "postal-mime";
 import { maybeAutoReply } from "./autoreply";
 import { ensureSchema, logActivity } from "./db";
+import { classifySpam } from "./spam";
 import { htmlToText, normalizeAddress, nowIso, randomId, snippetOf, splitAddress } from "./utils";
 import type { AliasRow, DomainRow, Env, MailboxRow, MessageRow } from "./types";
 
@@ -103,17 +104,34 @@ export async function handleInbound(
     const replyTo = parsed.replyTo?.[0]?.address ?? null;
     const receivedAt = nowIso();
 
+    // Cloudflare does not score inbound mail, so decide here whether it belongs
+    // in the inbox or the shared Spam folder.
+    const domainRows = await env.DB.prepare("SELECT name FROM domains").all<{ name: string }>();
+    const verdict = classifySpam({
+      fromAddress,
+      fromName,
+      envelopeFrom: normalizeAddress(message.from),
+      replyTo,
+      subject: parsed.subject ?? "",
+      text: bodyText,
+      html: bodyHtml,
+      headers: parsed.headers ?? [],
+      trustedDomains: new Set((domainRows.results ?? []).map((row) => String(row.name).toLowerCase())),
+    });
+    const folder = verdict.spam ? "spam" : "inbox";
+
     await env.DB.prepare(
       `INSERT INTO messages (
         id, mailbox_id, domain_id, direction, folder, from_name, from_addr, to_addrs, cc_addrs,
         bcc_addrs, reply_to, subject, snippet, body_text, body_html, r2_key, size, message_id,
         in_reply_to, is_read, is_starred, is_trashed, is_archived, received_at, smtp_status
-      ) VALUES (?, ?, ?, 'inbound', 'inbox', ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, 'received')`,
+      ) VALUES (?, ?, ?, 'inbound', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, 'received')`,
     )
       .bind(
         id,
         mailbox.id,
         domain.id,
+        folder,
         fromName,
         fromAddress,
         toList.length ? toList.join(", ") : recipient,
@@ -163,13 +181,23 @@ export async function handleInbound(
       fromAddress || message.from,
     );
 
-    const autoReply = maybeAutoReply(env, mailbox, domain, {
-      from: fromAddress,
-      subject,
-      headers: parsed.headers ?? [],
-    });
-    if (ctx?.waitUntil) ctx.waitUntil(autoReply);
-    else await autoReply;
+    if (verdict.spam) {
+      await logActivity(
+        env.DB,
+        "mail.spam",
+        `${recipient}: ${subject} moved to Spam (${verdict.score.toFixed(1)} — ${verdict.reasons.join("; ")})`,
+        fromAddress || message.from,
+        "warn",
+      );
+    } else {
+      const autoReply = maybeAutoReply(env, mailbox, domain, {
+        from: fromAddress,
+        subject,
+        headers: parsed.headers ?? [],
+      });
+      if (ctx?.waitUntil) ctx.waitUntil(autoReply);
+      else await autoReply;
+    }
   } catch (error) {
     await logActivity(
       env.DB,

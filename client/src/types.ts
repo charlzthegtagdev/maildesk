@@ -168,6 +168,7 @@ export interface Overview {
 
 export interface FolderCounts {
   inbox: number;
+  spam: number;
   sent: number;
   starred: number;
   trash: number;
@@ -187,6 +188,15 @@ export interface MailboxNav {
   owner_user_id?: string | null;
   /** True when the mailbox belongs to somebody else and was shared with you. */
   shared?: boolean;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  notes: string;
+  startsAt: string;
+  endsAt: string;
+  allDay: boolean;
 }
 
 export interface ComposeOptions {

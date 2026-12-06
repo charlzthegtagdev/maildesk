@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AvatarCropModal } from "../AvatarCrop";
+import { AppLauncher } from "../AppLauncher";
 import { apiGet, apiPatch, apiPost } from "../api";
 import { avatarColor, bytes, fullDate, initials, shortDate } from "../format";
 import { Icon } from "../icons";
@@ -14,7 +15,7 @@ import type {
   MessageSummary,
 } from "../types";
 
-type FolderKey = "inbox" | "starred" | "sent" | "archive" | "trash" | "all";
+type FolderKey = "inbox" | "starred" | "sent" | "archive" | "spam" | "trash" | "all";
 type QuickFilter = "all" | "unread" | "starred" | "attachments";
 
 const FOLDERS: { key: FolderKey; label: string }[] = [
@@ -22,6 +23,7 @@ const FOLDERS: { key: FolderKey; label: string }[] = [
   { key: "starred", label: "Starred" },
   { key: "sent", label: "Sent" },
   { key: "archive", label: "Archive" },
+  { key: "spam", label: "Spam" },
   { key: "trash", label: "Trash" },
   { key: "all", label: "All mail" },
 ];
@@ -41,12 +43,14 @@ export function MailApp({
   user,
   appName,
   onSignOut,
+  navigate,
   onOpenAdmin,
   onUserChange,
 }: {
   user: Me;
   appName: string;
   onSignOut: () => void;
+  navigate: (path: string) => void;
   onOpenAdmin: () => void;
   onUserChange?: (user: Me) => void;
 }) {
@@ -187,9 +191,18 @@ export function MailApp({
   );
 
   const updateMessage = useCallback(
-    async (id: string, patch: { isRead?: boolean; isStarred?: boolean; isTrashed?: boolean; isArchived?: boolean }) => {
+    async (
+      id: string,
+      patch: {
+        isRead?: boolean;
+        isStarred?: boolean;
+        isTrashed?: boolean;
+        isArchived?: boolean;
+        folder?: "inbox" | "spam";
+      },
+    ) => {
       await apiPatch(`/api/messages/${id}`, patch);
-      if (patch.isTrashed || patch.isArchived) {
+      if (patch.isTrashed || patch.isArchived || patch.folder) {
         setSelected(null);
         setOpenId(null);
         setReaderOpen(false);
@@ -345,6 +358,7 @@ export function MailApp({
           </div>
         </div>
         <div className="topbar-right">
+          <AppLauncher current="mail" isAdmin={isAdmin} onNavigate={navigate} />
           {isAdmin ? (
             <Button variant="ghost" icon="shield" onClick={onOpenAdmin}>
               <span className="admin-label">Admin</span>
@@ -466,6 +480,7 @@ export function MailApp({
                 <span>{item.label}</span>
                 {item.key === "inbox" && unreadTotal ? <span className="nav-count">{unreadTotal}</span> : null}
                 {item.key === "starred" && counts?.starred ? <span className="nav-count">{counts.starred}</span> : null}
+                {item.key === "spam" && counts?.spam ? <span className="nav-count">{counts.spam}</span> : null}
               </button>
             ))}
           </nav>
@@ -504,18 +519,6 @@ export function MailApp({
               </button>
             ))}
           </div>
-
-          <div className="storage-card">
-            {counts ? (
-              <>
-                {counts.all.toLocaleString()} messages in Cloudflare storage
-                <div className="storage-bar">
-                  <span style={{ width: `${Math.min(100, Math.max(4, counts.all % 100))}%`, opacity: 0.35 }} />
-                </div>
-                Unlimited mailboxes and domains
-              </>
-            ) : null}
-          </div>
         </aside>
 
         <section className="list-pane" aria-label={`${folderLabel} messages`}>
@@ -531,6 +534,7 @@ export function MailApp({
             {checked.length ? (
               <>
                 <IconButton icon="archive" label="Archive" onClick={() => void runBulk("archive")} />
+                <IconButton icon="spam" label="Report spam" onClick={() => void runBulk("spam")} />
                 <IconButton icon="trash" label="Delete" onClick={() => void runBulk("trash")} />
                 <IconButton icon="mail" label="Mark read" onClick={() => void runBulk("read")} />
                 <span className="muted" style={{ fontSize: 12 }}>
@@ -573,14 +577,16 @@ export function MailApp({
               <ListSkeleton />
             ) : visible.length === 0 ? (
               <EmptyState
-                icon={folder === "sent" ? "send" : "inbox"}
+                icon={folder === "sent" ? "send" : folder === "spam" ? "spam" : "inbox"}
                 title={query ? "No messages match that search" : `${folderLabel} is empty`}
                 description={
                   query
                     ? "Try a different word, sender or mailbox."
                     : folder === "sent"
                       ? "Messages you send through your SMTP provider appear here."
-                      : "Mail sent to your connected domains lands here. Add a domain in the Admin console to start receiving."
+                      : folder === "spam"
+                        ? "Mail that looks like spam is filtered here automatically. Mark anything real as not spam."
+                        : "Mail sent to your connected domains lands here. Add a domain in the Admin console to start receiving."
                 }
                 action={
                   folder === "sent" ? (
@@ -675,6 +681,13 @@ export function MailApp({
                   onClick={() => void toggleStar(selected)}
                 />
                 <IconButton icon="archive" label="Archive" onClick={() => void updateMessage(selected.id, { isArchived: true })} />
+                {selected.direction === "inbound" ? (
+                  <IconButton
+                    icon={folder === "spam" ? "check" : "spam"}
+                    label={folder === "spam" ? "Not spam" : "Report spam"}
+                    onClick={() => void updateMessage(selected.id, { folder: folder === "spam" ? "inbox" : "spam" })}
+                  />
+                ) : null}
                 <IconButton icon="trash" label="Delete" onClick={() => void updateMessage(selected.id, { isTrashed: true })} />
                 <IconButton
                   icon="mail"
@@ -915,6 +928,8 @@ function iconForFolder(folder: FolderKey) {
       return "archive" as const;
     case "trash":
       return "trash" as const;
+    case "spam":
+      return "spam" as const;
     case "all":
       return "mail" as const;
     default:

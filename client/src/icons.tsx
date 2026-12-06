@@ -181,6 +181,18 @@ const strokePaths: Record<string, ReactNode> = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="2.4" />
+      <path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
+    </>
+  ),
+  spam: (
+    <>
+      <path d="M8.4 3.6h7.2l4.8 4.8v7.2l-4.8 4.8H8.4l-4.8-4.8V8.4Z" />
+      <path d="M12 8v4.6M12 16.2h.01" />
+    </>
+  ),
 };
 
 const solidPaths: Record<string, ReactNode> = {

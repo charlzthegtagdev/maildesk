@@ -49,13 +49,14 @@ async function accessibleMessageIds(c: Context<App>, ids: string[]): Promise<str
 }
 
 const FOLDERS: Record<string, string[]> = {
-  inbox: ["m.direction = 'inbound'", "m.is_trashed = 0", "m.is_archived = 0"],
+  inbox: ["m.direction = 'inbound'", "m.is_trashed = 0", "m.is_archived = 0", "m.folder <> 'spam'"],
+  spam: ["m.folder = 'spam'", "m.is_trashed = 0"],
   sent: ["m.direction = 'outbound'", "m.is_trashed = 0"],
-  starred: ["m.is_starred = 1", "m.is_trashed = 0"],
+  starred: ["m.is_starred = 1", "m.is_trashed = 0", "m.folder <> 'spam'"],
   trash: ["m.is_trashed = 1"],
   archive: ["m.is_archived = 1", "m.is_trashed = 0"],
-  all: ["m.is_trashed = 0"],
-  unread: ["m.is_read = 0", "m.is_trashed = 0"],
+  all: ["m.is_trashed = 0", "m.folder <> 'spam'"],
+  unread: ["m.is_read = 0", "m.is_trashed = 0", "m.folder <> 'spam'"],
 };
 
 mailRoutes.get("/folders", async (c) => {
@@ -65,12 +66,13 @@ mailRoutes.get("/folders", async (c) => {
 
   const rows = await c.env.DB.prepare(
     `SELECT
-       SUM(CASE WHEN direction = 'inbound' AND is_read = 0 AND is_trashed = 0 AND is_archived = 0 THEN 1 ELSE 0 END) AS inbox,
+       SUM(CASE WHEN direction = 'inbound' AND is_read = 0 AND is_trashed = 0 AND is_archived = 0 AND folder <> 'spam' THEN 1 ELSE 0 END) AS inbox,
+       SUM(CASE WHEN folder = 'spam' AND is_trashed = 0 THEN 1 ELSE 0 END) AS spam,
        SUM(CASE WHEN direction = 'outbound' AND is_trashed = 0 THEN 1 ELSE 0 END) AS sent,
-       SUM(CASE WHEN is_starred = 1 AND is_trashed = 0 THEN 1 ELSE 0 END) AS starred,
+       SUM(CASE WHEN is_starred = 1 AND is_trashed = 0 AND folder <> 'spam' THEN 1 ELSE 0 END) AS starred,
        SUM(CASE WHEN is_trashed = 1 THEN 1 ELSE 0 END) AS trash,
        SUM(CASE WHEN is_archived = 1 AND is_trashed = 0 THEN 1 ELSE 0 END) AS archive,
-       SUM(CASE WHEN is_trashed = 0 THEN 1 ELSE 0 END) AS all_mail
+       SUM(CASE WHEN is_trashed = 0 AND folder <> 'spam' THEN 1 ELSE 0 END) AS all_mail
      FROM messages${messageScope.sql ? ` WHERE ${messageScope.sql}` : ""}`,
   )
     .bind(...messageScope.params)
@@ -79,7 +81,7 @@ mailRoutes.get("/folders", async (c) => {
   const mailboxScopeClause = scopeClause(scope, "mb.id");
   const mailboxes = await c.env.DB.prepare(
     `SELECT mb.id, mb.local_part, mb.name, mb.user_id, mb.is_shared, d.name AS domain_name,
-       (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id AND m.direction = 'inbound' AND m.is_read = 0 AND m.is_trashed = 0) AS unread,
+       (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id AND m.direction = 'inbound' AND m.is_read = 0 AND m.is_trashed = 0 AND m.folder <> 'spam') AS unread,
        (SELECT COUNT(*) FROM messages m WHERE m.mailbox_id = mb.id) AS total,
        (SELECT COUNT(*) FROM mailbox_members mm WHERE mm.mailbox_id = mb.id) AS member_count
      FROM mailboxes mb JOIN domains d ON d.id = mb.domain_id
@@ -102,6 +104,7 @@ mailRoutes.get("/folders", async (c) => {
   return c.json({
     counts: {
       inbox: Number(rows?.inbox ?? 0),
+      spam: Number(rows?.spam ?? 0),
       sent: Number(rows?.sent ?? 0),
       starred: Number(rows?.starred ?? 0),
       trash: Number(rows?.trash ?? 0),
@@ -192,9 +195,20 @@ mailRoutes.get("/messages/:id", async (c) => {
 
 mailRoutes.patch("/messages/:id", async (c) => {
   const id = (await requireMessage(c, c.req.param("id"))).id;
-  const body = await c.req.json<{ isRead?: boolean; isStarred?: boolean; isTrashed?: boolean; isArchived?: boolean }>();
+  const body = await c.req.json<{
+    isRead?: boolean;
+    isStarred?: boolean;
+    isTrashed?: boolean;
+    isArchived?: boolean;
+    folder?: "inbox" | "spam";
+  }>();
   const sets: string[] = [];
   const params: unknown[] = [];
+
+  if (body.folder === "spam" || body.folder === "inbox") {
+    sets.push("folder = ?", "is_trashed = 0", "is_archived = 0");
+    params.push(body.folder);
+  }
 
   if (body.isRead !== undefined) {
     sets.push("is_read = ?");
@@ -277,6 +291,20 @@ mailRoutes.post("/messages/bulk", async (c) => {
       break;
     case "archive":
       await c.env.DB.prepare(`UPDATE messages SET is_archived = 1 WHERE id IN (${placeholders})`)
+        .bind(...ids)
+        .run();
+      break;
+    case "spam":
+      await c.env.DB.prepare(
+        `UPDATE messages SET folder = 'spam', is_trashed = 0, is_archived = 0 WHERE id IN (${placeholders})`,
+      )
+        .bind(...ids)
+        .run();
+      break;
+    case "notspam":
+      await c.env.DB.prepare(
+        `UPDATE messages SET folder = 'inbox', is_trashed = 0, is_archived = 0 WHERE id IN (${placeholders})`,
+      )
         .bind(...ids)
         .run();
       break;
