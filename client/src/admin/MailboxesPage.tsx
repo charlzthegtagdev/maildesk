@@ -491,7 +491,7 @@ export function MailboxesPage({ initialTab }: { initialTab: "mailboxes" | "alias
       <Modal
         open={Boolean(editing)}
         title={editing ? `${editing.local_part}@${editing.domain_name}` : "Mailbox"}
-        description="Quotas are advisory: mail is stored in Cloudflare R2 regardless."
+        description="Quotas are advisory: mail is stored in Workers KV regardless."
         onClose={() => setEditing(null)}
         footer={
           <>

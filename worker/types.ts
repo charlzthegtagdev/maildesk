@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
-  FILES: R2Bucket;
+  /** Workers KV: raw mail, attachments and profile pictures (no billing required). */
+  FILES: KVNamespace;
   ASSETS: Fetcher;
   APP_NAME?: string;
   /** Name of this Worker. Email Routing rules point at it. */

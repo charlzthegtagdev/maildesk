@@ -1,9 +1,12 @@
 {
   // Postfinch — unlimited mailboxes on Cloudflare Workers.
   //
-  // Deploys the Worker `postfinch`, with a D1 database and R2 bucket of the same
-  // name. The Deploy to Cloudflare flow pre-fills these names, so a fresh install
+  // Deploys the Worker `postfinch` with a D1 database and a KV namespace for files.
+  // The Deploy to Cloudflare flow pre-fills these names, so a fresh install
   // needs no edits; an existing install keeps whatever ids are already in here.
+  // Files (raw mail, attachments, profile pictures) live in Workers KV instead of
+  // R2: KV is part of the Workers Free plan and needs no payment method.
+  //
   // Keep "name" and WORKER_NAME identical — Email Routing rules point at WORKER_NAME.
   //
   // `build.command` runs the SPA build for both `wrangler deploy` and Cloudflare's
@@ -33,11 +36,11 @@
       "database_id": "9ea2d13f-049b-4f13-b43b-92b4a21e1a8a",
     },
   ],
-  "r2_buckets": [
+  "kv_namespaces": [
     {
       "binding": "FILES",
-      "bucket_name": "postfinch-mail",
-      "preview_bucket_name": "postfinch-mail",
+      // No id on purpose: `wrangler deploy` (and the Deploy to Cloudflare button)
+      // creates the namespace and writes its id here on the first deploy.
     },
   ],
 }
