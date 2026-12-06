@@ -191,7 +191,17 @@ mailRoutes.get("/messages/:id", async (c) => {
         .first<{ local_part: string; name: string; domain_name: string }>()
     : null;
 
-  return c.json({ message, attachments: attachments.results ?? [], mailbox });
+  // Attachments from senders outside the hosted domains stay hidden until the
+  // reader asks for them. Mail from your own domains is treated as internal.
+  const senderDomain = splitAddress(normalizeAddress(message.from_addr))?.domain ?? "";
+  const hosted = senderDomain
+    ? await c.env.DB.prepare("SELECT 1 AS found FROM domains WHERE name = ?")
+        .bind(senderDomain)
+        .first<{ found: number }>()
+    : null;
+  const external = message.direction === "inbound" && !hosted;
+
+  return c.json({ message, attachments: attachments.results ?? [], mailbox, external });
 });
 
 mailRoutes.patch("/messages/:id", async (c) => {

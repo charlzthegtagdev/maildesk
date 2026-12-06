@@ -68,6 +68,8 @@ export function MailApp({
   const [mailboxes, setMailboxes] = useState<MailboxNav[]>([]);
   const [selected, setSelected] = useState<Message | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [external, setExternal] = useState(false);
+  const [showAttachments, setShowAttachments] = useState(false);
   const [readerMailbox, setReaderMailbox] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -159,9 +161,12 @@ export function MailApp({
           message: Message;
           attachments: Attachment[];
           mailbox: { local_part: string; domain_name: string; name: string } | null;
+          external: boolean;
         }>(`/api/messages/${id}`);
         setSelected(data.message);
         setAttachments(data.attachments);
+        setExternal(Boolean(data.external));
+        setShowAttachments(false);
         setReaderMailbox(data.mailbox ? `${data.mailbox.local_part}@${data.mailbox.domain_name}` : null);
         if (!data.message.is_read) {
           await apiPatch(`/api/messages/${id}`, { isRead: true });
@@ -751,6 +756,22 @@ export function MailApp({
                 </div>
                 <span className="reader-date">{fullDate(selected.sent_at || selected.received_at)}</span>
               </div>
+              {external && attachments.length && !showAttachments ? (
+                <div className="notice notice-warn external-attachments">
+                  <Icon name="paperclip" size={18} />
+                  <div>
+                    <strong>
+                      {attachments.length} attachment{attachments.length === 1 ? "" : "s"} hidden
+                    </strong>
+                    <span>
+                      This email came from outside your organisation. Only open attachments you were expecting.
+                    </span>
+                    <button type="button" className="reveal-btn" onClick={() => setShowAttachments(true)}>
+                      Show attachments
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <div className="reader-body">
                 {selected.body_html ? (
                   <iframe
@@ -764,7 +785,7 @@ export function MailApp({
                   <pre>{selected.body_text || "(no text content)"}</pre>
                 )}
               </div>
-              {attachments.length ? (
+              {attachments.length && (!external || showAttachments) ? (
                 <div className="attachment-list">
                   {attachments.map((attachment) => (
                     <a

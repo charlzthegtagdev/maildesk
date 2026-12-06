@@ -1254,6 +1254,34 @@ textarea {
   display: block;
 }
 
+.external-attachments {
+  align-items: flex-start;
+  margin: 0 0 16px;
+}
+
+.external-attachments div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.external-attachments .reveal-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.external-attachments .reveal-btn:hover {
+  background: var(--border);
+}
+
 .attachment-list {
   display: flex;
   flex-wrap: wrap;
