@@ -526,7 +526,6 @@ mailRoutes.post("/messages/send", async (c) => {
     id,
     messageId: storedMessageId,
     response: result.response,
-    account: { id: account.id, name: account.name, host: account.host },
   });
 });
 
