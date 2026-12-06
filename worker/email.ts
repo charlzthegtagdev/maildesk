@@ -2,14 +2,13 @@ import PostalMime from "postal-mime";
 import { maybeAutoReply } from "./autoreply";
 import { ensureSchema, logActivity } from "./db";
 import { classifySpam } from "./spam";
-import { KV_VALUE_LIMIT, putFile } from "./storage";
 import { htmlToText, normalizeAddress, nowIso, randomId, snippetOf, splitAddress } from "./utils";
 import type { AliasRow, DomainRow, Env, MailboxRow, MessageRow } from "./types";
 
 /**
  * Inbound mail entry point. Cloudflare Email Routing delivers every message for a
  * managed domain here (catch-all on apex domains, literal rules on subdomains).
- * We resolve the recipient to a mailbox, store the raw RFC822 message in KV and
+ * We resolve the recipient to a mailbox, store the raw RFC822 message in R2 and
  * the searchable metadata in D1.
  */
 
@@ -89,10 +88,11 @@ export async function handleInbound(
     if (existing) return;
 
     const id = randomId("msg");
-    // KV values cap at 25 MiB, the same size as Cloudflare's inbound limit. A
-    // message at that size skips the raw copy but keeps its readable body.
-    const r2Key = rawBuffer.byteLength <= KV_VALUE_LIMIT ? `mail/${mailbox.id}/${id}.eml` : null;
-    if (r2Key) await putFile(env, r2Key, rawBuffer, "message/rfc822");
+    const r2Key = `mail/${mailbox.id}/${id}.eml`;
+    await env.FILES.put(r2Key, rawBuffer, {
+      httpMetadata: { contentType: "message/rfc822" },
+      customMetadata: { mailbox: mailbox.id, messageId },
+    });
 
     const bodyText = (parsed.text || (parsed.html ? htmlToText(parsed.html) : "")).slice(0, 200_000);
     const bodyHtml = parsed.html ? parsed.html.slice(0, 400_000) : null;
@@ -157,8 +157,9 @@ export async function handleInbound(
         typeof attachment.content === "string"
           ? new TextEncoder().encode(attachment.content)
           : new Uint8Array(attachment.content as ArrayBuffer);
-      if (content.byteLength > KV_VALUE_LIMIT) continue;
-      await putFile(env, key, content, attachment.mimeType || "application/octet-stream");
+      await env.FILES.put(key, content, {
+        httpMetadata: { contentType: attachment.mimeType || "application/octet-stream" },
+      });
       await env.DB.prepare(
         "INSERT INTO attachments (id, message_id, filename, content_type, size, r2_key) VALUES (?, ?, ?, ?, ?, ?)",
       )

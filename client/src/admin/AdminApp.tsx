@@ -714,7 +714,7 @@ function SettingsPage({ user }: { user: Me }) {
                 <Icon name="mail" size={18} />
                 <span>
                   Inbound flow: sender → Cloudflare MX → Email Routing rule (catch-all on apex, literal rules on
-                  subdomains) → <strong>{settings.workerName}</strong> → D1 + KV. No SMTP server needed for receiving.
+                  subdomains) → <strong>{settings.workerName}</strong> → D1 + R2. No SMTP server needed for receiving.
                 </span>
               </div>
             </div>
@@ -812,7 +812,7 @@ function SettingsPage({ user }: { user: Me }) {
             <div className="panel-body">
               <p className="muted" style={{ fontSize: 13, lineHeight: 1.65 }}>
                 Postfinch adds no user, domain or mailbox limits. Your Cloudflare plan still applies: Workers requests per
-                day, D1 storage and rows read, KV writes and storage, and Email Routing&apos;s per-zone limits. Apex domains use one
+                day, D1 storage and rows read, R2 storage, and Email Routing&apos;s per-zone limits. Apex domains use one
                 catch-all rule, so adding mailboxes makes no DNS changes; subdomains get one literal rule per address.
               </p>
             </div>

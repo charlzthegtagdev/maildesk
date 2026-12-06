@@ -2,7 +2,7 @@
 
 A self-hosted email admin console and webmail that runs entirely on **your Cloudflare account**.
 
-- **Receiving:** Cloudflare Email Routing → this Worker (`email` handler) → D1 (metadata) + Workers KV (raw RFC822 + attachments)
+- **Receiving:** Cloudflare Email Routing → this Worker (`email` handler) → D1 (metadata) + R2 (raw RFC822 + attachments)
 - **Sending:** the SMTP submission server **you** connect (Resend, Postmark, Mailgun, SendGrid, Fastmail, SES, Brevo, any standard SMTP)
 - **Admin console:** Google Workspace Admin–style — domains, users, mailboxes, aliases, sending providers, activity
 - **Webmail:** Gmail/Workspace–style inbox with folders, search, reader, star/archive/trash and compose
@@ -12,7 +12,7 @@ There are **no user, domain or mailbox limits in the app**. You can create as ma
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/charlzthegtagdev/postfinch)
 
 **One-click deploy:** Cloudflare forks this repository into your GitHub account, provisions the D1 database and
-KV namespace, builds the SPA, deploys the Worker and connects Workers Builds to the new repository so later pushes
+R2 bucket, builds the SPA, deploys the Worker and connects Workers Builds to the new repository so later pushes
 redeploy automatically. Once it finishes, open the Worker URL and complete onboarding with your Cloudflare API
 token.
 
@@ -24,7 +24,7 @@ token.
 inbound    sender ──MX(25)──▶ Cloudflare Email Routing ──▶ Worker.email()
                                                             │
                                               D1: messages, mailboxes
-                                              KV: .eml + attachments
+                                              R2: .eml + attachments
                                                             │
 outbound   Compose ──▶ Worker ──SMTP 465/587──▶ your provider ──▶ recipient
 ```
@@ -55,7 +55,7 @@ npm run start        # wrangler dev on http://127.0.0.1:8787
 Open the URL and create the owner account. `.dev.vars` contains a **development-only** `SECRET_KEY`; generate your own
 for production (`openssl rand -hex 32`).
 
-Local data lives in `.wrangler/state` (SQLite + KV emulation). No Cloudflare account is needed to try the UI.
+Local data lives in `.wrangler/state` (SQLite + R2 emulation). No Cloudflare account is needed to try the UI.
 
 ### Try receiving without DNS
 
@@ -85,13 +85,12 @@ Then create a mailbox in the admin console and call `/api/dev/inbound`.
 ### One-click
 
 Press the **Deploy to Cloudflare** button at the top of this page. Cloudflare reads `wrangler.jsonc`, creates the
-`maildesk` D1 database and the KV namespace in your account, writes their real IDs into your fork, then runs
-`npm run build` and `npm run deploy` through Workers Builds.
+`maildesk` D1 database and `maildesk-mail` R2 bucket in your account, writes their real IDs into your fork, then
+runs `npm run build` and `npm run deploy` through Workers Builds.
 
-Storage is one D1 database plus one Workers KV namespace. KV is included in the Workers Free plan and needs no
-payment method, while R2 asks for billing details before it can be enabled. The free KV allowance is 1 GB stored,
-1,000 writes and 1,000 deletes per day, and 25 MiB per value; if a daily limit is reached, new mail is rejected with
-a temporary delivery failure until 00:00 UTC, and a paid Workers plan raises those limits.
+R2 has to be enabled on the Cloudflare account first: Cloudflare asks for a payment method to turn R2 on, even
+while you stay inside the free tier (10 GB stored, 1 million Class A and 10 million Class B operations per month).
+Receiving through Email Routing is unmetered, so the bucket is the only metered part of storage.
 
 Keep the default Worker name (`charlzsys`), or change `WORKER_NAME` in `wrangler.jsonc` to match whichever name you
 pick before the build runs — Postfinch creates Email Routing rules against `WORKER_NAME`, so a Worker named something
@@ -103,13 +102,14 @@ black hole.
 ```bash
 npx wrangler login
 
-# 1. Storage: D1 for metadata, Workers KV for raw mail, attachments and avatars.
-#    KV works on the free plan and needs no payment method; R2 is not used.
+# 1. Storage (skip if you already created these)
+#    These resource names are the ones this instance already has. Cloudflare cannot
+#    rename a D1 database or R2 bucket in place, so they keep their original names.
 npx wrangler d1 create maildesk
-npx wrangler kv namespace create postfinch-files
+npx wrangler r2 bucket create maildesk-mail
 
-# 2. Paste both ids printed by step 1 into wrangler.jsonc, replacing the values
-#    already there (database_id and the kv_namespaces id).
+# 2. Paste the database_id printed by step 1 into wrangler.jsonc,
+#    replacing the id already in the file.
 #    Keep "name" and "WORKER_NAME" identical — Email Routing rules point at WORKER_NAME.
 
 # 3. Optional: keep the encryption key outside the database
@@ -285,7 +285,7 @@ There is no email-based reset, because Postfinch can recover without a sending p
   of the database; leaving it unset means anyone who can read the D1 contents can decrypt those secrets. Adding
   `SECRET_KEY` later still reads secrets encrypted with the install key, so it is safe to set one after onboarding.
 - Mutating API calls reject cross-origin `Origin` headers (CSRF guard).
-- KV values are private; attachments and raw `.eml` files are streamed through authenticated endpoints.
+- R2 objects are private; attachments and raw `.eml` files are streamed through authenticated endpoints.
 - HTML email is rendered in a `sandbox=""` iframe (scripts and same-origin access blocked).
 
 **Single-org model:** this is one admin instance, not a multi-tenant SaaS. Admins/owners see all mailboxes; members can

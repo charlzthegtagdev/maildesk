@@ -5,7 +5,6 @@ import { logActivity } from "../db";
 import { canAccessMailbox, mailboxScope, scopeClause } from "../mailboxAccess";
 import { decryptStoredSecret } from "../secrets";
 import { sendMail } from "../smtp";
-import { deleteFiles, getFile } from "../storage";
 import {
   htmlToText,
   isEmail,
@@ -257,7 +256,7 @@ async function deleteMessages(env: Env, ids: string[]): Promise<void> {
   const keys = (objects.results ?? [])
     .flatMap((row) => [row.msg_key, row.att_key])
     .filter((key): key is string => Boolean(key));
-  if (keys.length) await deleteFiles(env, keys);
+  if (keys.length) await env.FILES.delete(keys);
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM attachments WHERE message_id IN (${placeholders})`).bind(...ids),
     env.DB.prepare(`DELETE FROM messages WHERE id IN (${placeholders})`).bind(...ids),
@@ -328,11 +327,11 @@ mailRoutes.post("/messages/bulk", async (c) => {
 mailRoutes.get("/messages/:id/raw", async (c) => {
   const message = await requireMessage(c, c.req.param("id"));
   if (!message.r2_key) throw new HTTPException(404, { message: "No raw message stored" });
-  const stored = await getFile(c.env, message.r2_key);
-  if (!stored) throw new HTTPException(404, { message: "Raw message is no longer in storage" });
+  const object = await c.env.FILES.get(message.r2_key);
+  if (!object) throw new HTTPException(404, { message: "Raw message is no longer in storage" });
 
   const filename = `${(message.subject || "message").replace(/[^\w.-]+/g, "_").slice(0, 60)}.eml`;
-  return new Response(stored.body, {
+  return new Response(object.body, {
     headers: {
       "Content-Type": "message/rfc822",
       "Content-Disposition": `attachment; filename="${filename}"`,
@@ -349,12 +348,12 @@ mailRoutes.get("/messages/:id/attachments/:attachmentId", async (c) => {
     .first<AttachmentRow>();
   if (!attachment) throw new HTTPException(404, { message: "Attachment not found" });
 
-  const stored = await getFile(c.env, attachment.r2_key);
-  if (!stored) throw new HTTPException(404, { message: "Attachment is no longer in storage" });
+  const object = await c.env.FILES.get(attachment.r2_key);
+  if (!object) throw new HTTPException(404, { message: "Attachment is no longer in storage" });
 
-  return new Response(stored.body, {
+  return new Response(object.body, {
     headers: {
-      "Content-Type": attachment.content_type || stored.contentType,
+      "Content-Type": attachment.content_type || "application/octet-stream",
       "Content-Disposition": `inline; filename="${attachment.filename.replace(/"/g, "'")}"`,
       "Cache-Control": "private, max-age=3600",
     },

@@ -16,7 +16,6 @@ import {
   setCatchAllToWorker,
   TOKEN_REJECTED_MESSAGE,
 } from "../cloudflare";
-import { deleteFiles } from "../storage";
 import { checkCloudflareRoutingMx } from "../dnsCheck";
 import { encryptSecret, hashPassword } from "../crypto";
 import { deleteSetting, getSetting, logActivity, putSetting } from "../db";
@@ -543,7 +542,7 @@ adminRoutes.delete("/domains/:id", async (c) => {
     .bind(id)
     .all<{ msg_key: string | null; att_key: string | null }>();
   const keys = (objects.results ?? []).flatMap((row) => [row.msg_key, row.att_key]).filter((key): key is string => !!key);
-  if (keys.length) await deleteFiles(c.env, keys);
+  if (keys.length) await c.env.FILES.delete(keys);
 
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE domain_id = ?)").bind(id),
@@ -740,7 +739,7 @@ adminRoutes.delete("/mailboxes/:id", async (c) => {
     .bind(id)
     .all<{ msg_key: string | null; att_key: string | null }>();
   const keys = (objects.results ?? []).flatMap((row) => [row.msg_key, row.att_key]).filter((key): key is string => !!key);
-  if (keys.length) await deleteFiles(c.env, keys);
+  if (keys.length) await c.env.FILES.delete(keys);
 
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE mailbox_id = ?)").bind(id),
